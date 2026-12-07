@@ -138,8 +138,8 @@ hardware. It is not a certified product.
 `tools/icsnode.py` is a dependency-free Modbus RTU client (the signed-crypto
 commands above need `cryptography`). Any standard master such as pymodbus,
 OpenPLC, mbpoll or a real PLC speaks the same register map. It auto-detects the
-port; add `--usb` to use the DK's native USB port instead of the J-Link serial
-port.
+port on macOS (pass `--port` elsewhere); add `--usb` to use the DK's native USB
+port instead of the J-Link serial port.
 
 ```sh
 tools/icsnode.py status                         # full process + health + security summary

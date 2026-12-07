@@ -18,23 +18,41 @@ import time
 from bleak import BleakScanner
 
 COMPANY = 0xFFFF
-KEYFILE = os.path.expanduser("~/.icsnode/device.json")
+KEYDIR = os.path.expanduser("~/.icsnode")
 
 
-def shared_key():
+def shared_keys():
+    """Shared keys of every device `icsnode.py pair` has saved (one file per identity)."""
+    keys = []
     try:
-        with open(KEYFILE) as f:
-            key = json.load(f).get("mac_key")
-        return bytes.fromhex(key) if key else None
+        names = sorted(os.listdir(KEYDIR))
     except FileNotFoundError:
-        return None
+        return keys
+    for name in names:
+        if not (name.startswith("device") and name.endswith(".json")):
+            continue
+        try:
+            with open(os.path.join(KEYDIR, name)) as f:
+                key = json.load(f).get("mac_key")
+        except (OSError, ValueError):
+            continue
+        if key and bytes.fromhex(key) not in keys:
+            keys.append(bytes.fromhex(key))
+    return keys
+
+
+def tag_ok(keys, data):
+    return any(hmac.compare_digest(hmac.new(k, data[:13], hashlib.sha256).digest()[:6], data[13:19])
+               for k in keys)
+
+
 STATUS_BITS = ["sensor_ok", "emulated", "baseline", "learning", "ALARM", "latched", "ble_adv", "log_ok"]
 
 
 async def main(seconds):
     seen = 0
     start = time.time()
-    key = shared_key()
+    keys = shared_keys()
     last_counter = -1
 
     def on_adv(device, adv):
@@ -44,9 +62,9 @@ async def main(seconds):
             return
         if data[:2] == b"IS" and len(data) >= 19:
             counter = struct.unpack("<I", data[9:13])[0]
-            if not key:
+            if not keys:
                 auth = "signed, no key to check"
-            elif not hmac.compare_digest(hmac.new(key, data[:13], hashlib.sha256).digest()[:6], data[13:19]):
+            elif not tag_ok(keys, data):
                 auth = "FORGED (bad tag)"
             elif counter < last_counter:
                 auth = "REPLAY (old counter)"
