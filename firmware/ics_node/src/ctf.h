@@ -16,11 +16,11 @@
 #define VULN_MAINT    BIT(2)  /* maintenance login by 4-digit PIN, no lock-out */
 #define VULN_DIAG     BIT(3)  /* diagnostic read checks its range against the wrong size */
 #define VULN_BYPASS   BIT(4)  /* interlock override does not need the key switch */
-#define VULN_BLE      BIT(5)  /* reserved: connectable GATT control service (not yet implemented) */
+#define VULN_BLE      BIT(5)  /* a connectable GATT service controls the process without pairing */
 #define VULN_BEACON   BIT(6)  /* BLE alerts are sent unsigned */
 #define VULN_LOGWIPE  BIT(7)  /* the event log can be cleared without authentication */
 #define VULN_RF       BIT(8)  /* a telemetry beacon is broadcast in the clear all the time */
-#define VULN_ALL      0x01DF  /* every implemented weakness (VULN_BLE is reserved) */
+#define VULN_ALL      0x01FF  /* every weakness */
 
 enum { FLAG_LEGACY, FLAG_REPLAY, FLAG_MAINT, FLAG_DIAG, FLAG_SAFETY, FLAG_BLE, FLAG_RF,
        FLAG_COUNT };
