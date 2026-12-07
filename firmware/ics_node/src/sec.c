@@ -208,6 +208,11 @@ static int do_pair(void)
 	psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_SIGN_MESSAGE | PSA_KEY_USAGE_VERIFY_MESSAGE);
 	psa_set_key_algorithm(&attr, ALG_MAC);
 
+	/* A derived key is persistent: clear any key left in this slot by an earlier
+	 * pairing so re-pairing (and the first pairing after a storage upgrade) succeeds
+	 * instead of failing when the slot is already occupied. */
+	psa_destroy_key(KEY_MAC);
+
 	st = psa_key_derivation_setup(&op, ALG_AGREE);
 	if (st == PSA_SUCCESS) {
 		st = psa_key_derivation_key_agreement(&op, PSA_KEY_DERIVATION_INPUT_SECRET, KEY_ECDH,
