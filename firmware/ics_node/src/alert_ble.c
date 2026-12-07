@@ -30,23 +30,17 @@ static struct bt_data ad[] = {
 static bool ready;
 static bool advertising;
 
-static void bt_ready(int err)
+/* Blocks until the radio core answers: key generation needs its random generator. */
+void alert_ble_init(void)
 {
+	int err = bt_enable(NULL);
+
 	if (err) {
 		LOG_WRN("Bluetooth unavailable (%d): is the network core flashed?", err);
 		return;
 	}
 	ready = true;
 	LOG_INF("Bluetooth ready; radio idle until an alarm");
-}
-
-void alert_ble_init(void)
-{
-	int err = bt_enable(bt_ready);
-
-	if (err) {
-		LOG_WRN("bt_enable failed (%d)", err);
-	}
 }
 
 void alert_update(bool alarm, float score, const struct features *ft)

@@ -10,10 +10,12 @@
 
 #include "acq.h"
 #include "alert_ble.h"
+#include "ctf.h"
 #include "evlog.h"
 #include "features.h"
 #include "modbus_srv.h"
 #include "node.h"
+#include "proc.h"
 #include "sec.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
@@ -24,7 +26,11 @@ int main(void)
 
 	node_init();
 	features_init();
+	if (IS_ENABLED(CONFIG_BT)) {
+		alert_ble_init();
+	}
 	sec_init();
+	ctf_init();
 
 	err = modbus_srv_init();
 	if (err) {
@@ -33,14 +39,8 @@ int main(void)
 		LOG_INF("Modbus RTU server: unit 1, 115200 8N1");
 	}
 
-	if (IS_ENABLED(CONFIG_BT)) {
-		alert_ble_init();
-	}
-
-	if (IS_ENABLED(CONFIG_FCB)) {
-		evlog_init();
-	}
-
+	evlog_init();
+	proc_start();
 	acq_start();
 	return 0;
 }

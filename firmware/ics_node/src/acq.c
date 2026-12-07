@@ -6,6 +6,11 @@
 #include "acq.h"
 #include "detect.h"
 #include "emu.h"
+#include "evlog.h"
+#include "proc.h"
+#if defined(CONFIG_ICS_CTF)
+#include "ctf.h"
+#endif
 
 LOG_MODULE_REGISTER(acq, LOG_LEVEL_INF);
 
@@ -31,8 +36,12 @@ static uint32_t dropped;
 static volatile bool collecting;
 
 __weak void alert_update(bool alarm, float score, const struct features *f) { }
-__weak void evlog_event(enum node_event ev, float score, const struct features *f) { }
-__weak void evlog_clear(void) { }
+
+static void evlog_event(enum node_event ev, float score, const struct features *f)
+{
+	evlog_put(ev, sat_u16(score * 100.0f), f ? sat_u16(f->f[F_RMS] * 10.0f) : 0,
+		  f ? sat_u16(f->f[F_DOMFREQ] * 10.0f) : 0);
+}
 __weak void baseline_changed(void) { }
 
 static void imu_ready(const struct device *dev, const struct sensor_trigger *trig)
@@ -152,6 +161,7 @@ static void acq_loop(void *a, void *b, void *c)
 
 	while (true) {
 		bool emulated = node_hr(HR_MODE) == 1;
+		bool running = true;
 		float fs;
 
 		switch (node_take_command()) {
@@ -174,6 +184,18 @@ static void acq_loop(void *a, void *b, void *c)
 			k_sleep(K_MSEC(100));
 			sys_reboot(SYS_REBOOT_COLD);
 			break;
+		case CMD_PROC_RESET:
+			proc_reset();
+			break;
+#if defined(CONFIG_ICS_CTF)
+		case CMD_CTF_REVEAL:
+			ctf_reveal();
+			break;
+		case CMD_CTF_RESET:
+			ctf_reset();
+			proc_reset();
+			break;
+#endif
 		default:
 			break;
 		}
@@ -185,8 +207,21 @@ static void acq_loop(void *a, void *b, void *c)
 				.rpm = node_hr(HR_RPM),
 			};
 
+			running = proc_pump_running();
+			if (!running) {
+				p.fault = FAULT_NONE;
+			}
+
 			fs = SAMPLE_HZ;
 			emu_generate(&p, bx, by, bz, WINDOW_LEN, fs);
+			if (!running) {
+				/* stopped machine: only a trace of background vibration */
+				for (int i = 0; i < WINDOW_LEN; i++) {
+					bx[i] *= 0.03f;
+					by[i] *= 0.03f;
+					bz[i] = 1000.0f + (bz[i] - 1000.0f) * 0.03f;
+				}
+			}
 			k_sleep(K_MSEC(WINDOW_LEN * 1000 / SAMPLE_HZ));
 		} else if (sensor_ok) {
 			fs = acquire_real();
@@ -207,8 +242,9 @@ static void acq_loop(void *a, void *b, void *c)
 			temp = emu_temperature();
 		}
 
-		bool learned;
-		float score = detect_update(ft.f, &learned);
+		bool learned = false;
+		/* The emulated machine is the pump: nothing to judge while it is stopped. */
+		float score = running ? detect_update(ft.f, &learned) : 0.0f;
 		float threshold = node_hr(HR_THRESHOLD) / 100.0f;
 		bool was_alarm = alarm;
 

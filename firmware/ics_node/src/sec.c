@@ -2,22 +2,29 @@
 #include <string.h>
 #include <psa/crypto.h>
 #include <psa/internal_trusted_storage.h>
+#include <zephyr/bluetooth/hci.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/byteorder.h>
 
+#include "ctf.h"
+#include "evlog.h"
 #include "node.h"
 #include "sec.h"
+#include "secmon.h"
 
 LOG_MODULE_REGISTER(sec, LOG_LEVEL_INF);
 
-#define KEY_IDENTITY ((psa_key_id_t)0x1001)
-#define KEY_ECDH     ((psa_key_id_t)0x1002)
-#define KEY_MAC      ((psa_key_id_t)0x1003)
-#define UID_EPOCH    0x1001ULL
-#define UID_WCTR     0x1002ULL
+/* The training build keeps its own keys and counters, apart from the production ones. */
+#define ID_BASE      (IS_ENABLED(CONFIG_ICS_CTF) ? 0x2100 : 0x1100)
+#define KEY_IDENTITY ((psa_key_id_t)(ID_BASE + 1))
+#define KEY_ECDH     ((psa_key_id_t)(ID_BASE + 2))
+#define KEY_MAC      ((psa_key_id_t)(ID_BASE + 3))
+#define UID_EPOCH    ((psa_storage_uid_t)(ID_BASE + 1))
+#define UID_WCTR     ((psa_storage_uid_t)(ID_BASE + 2))
 
-#define ALG_SIGN  PSA_ALG_ECDSA(PSA_ALG_SHA_256)
+/* Deterministic ECDSA: signing must not depend on the secure world's random generator. */
+#define ALG_SIGN  PSA_ALG_DETERMINISTIC_ECDSA(PSA_ALG_SHA_256)
 #define ALG_AGREE PSA_ALG_KEY_AGREEMENT(PSA_ALG_ECDH, PSA_ALG_HKDF(PSA_ALG_SHA_256))
 #define ALG_MAC   PSA_ALG_HMAC(PSA_ALG_SHA_256)
 static const uint8_t kdf_info[] = "ics-node mac v1";
@@ -30,6 +37,7 @@ static bool ready, paired;
 static uint8_t id_pub[64], ecdh_pub[64], ecdh_sig[64];
 static uint8_t nonce[16], peer[64], report_sig[64];
 static uint16_t report_vals[IR_COUNT];
+static uint8_t report_digest[EVLOG_DIGEST_LEN];
 static uint16_t wreq[8];
 static uint16_t epoch, seq;
 static uint32_t wctr;
@@ -41,6 +49,25 @@ static bool key_exists(psa_key_id_t id)
 
 	psa_reset_key_attributes(&attr);
 	return yes;
+}
+
+/*
+ * Randomness for key material.
+ *
+ * TF-M's own generator cannot be used for this: in this open-source build it is
+ * seeded from a constant in the TF-M tree, so psa_generate_key() yields the same
+ * "random" keys on every device. Keys are therefore drawn from the hardware random
+ * generator on the network core (HCI LE Rand) and imported into TF-M.
+ */
+int sec_entropy(uint8_t *out, size_t len)
+{
+	uint8_t again[8];
+
+	if (!IS_ENABLED(CONFIG_BT) || len < sizeof(again) || bt_hci_le_rand(out, len) != 0 ||
+	    bt_hci_le_rand(again, sizeof(again)) != 0 || memcmp(out, again, sizeof(again)) == 0) {
+		return -EIO;
+	}
+	return 0;
 }
 
 static psa_status_t ensure_ecc_key(psa_key_id_t id, psa_key_usage_t usage, psa_algorithm_t alg,
@@ -59,11 +86,20 @@ static psa_status_t ensure_ecc_key(psa_key_id_t id, psa_key_usage_t usage, psa_a
 		psa_set_key_bits(&attr, 256);
 		psa_set_key_usage_flags(&attr, usage);
 		psa_set_key_algorithm(&attr, alg);
-		st = psa_generate_key(&attr, &out);
+		/* A P-256 private key is any number below the group order, which starts
+		 * with 0xFFFFFFFF00000000: clearing the top bit keeps it in range.
+		 */
+		if (sec_entropy(raw, 32) != 0) {
+			return PSA_ERROR_INSUFFICIENT_ENTROPY;
+		}
+		raw[0] &= 0x7F;
+		raw[31] |= 1;
+		st = psa_import_key(&attr, raw, 32, &out);
+		memset(raw, 0, sizeof(raw));
 		if (st != PSA_SUCCESS) {
 			return st;
 		}
-		LOG_INF("generated key 0x%x inside TF-M", (unsigned int)id);
+		LOG_INF("new key 0x%x stored in TF-M", (unsigned int)id);
 	}
 	st = psa_export_public_key(id, raw, sizeof(raw), &len);
 	if (st == PSA_SUCCESS && len == 65) {
@@ -85,8 +121,17 @@ static uint32_t its_get_u32(psa_storage_uid_t uid)
 
 void sec_init(void)
 {
+	/* Keys made by earlier firmware from TF-M's predictable generator. */
+	static const psa_key_id_t retired[] = {0x1001, 0x1002, 0x1003, 0x2001, 0x2002, 0x2003, 0x2010};
 	size_t len;
 	psa_status_t st = psa_crypto_init();
+
+	for (int i = 0; st == PSA_SUCCESS && i < ARRAY_SIZE(retired); i++) {
+		if (key_exists(retired[i])) {
+			psa_destroy_key(retired[i]);
+			LOG_WRN("destroyed weak key 0x%x", (unsigned int)retired[i]);
+		}
+	}
 
 	if (st == PSA_SUCCESS) {
 		st = ensure_ecc_key(KEY_IDENTITY, PSA_KEY_USAGE_SIGN_MESSAGE | PSA_KEY_USAGE_SIGN_HASH,
@@ -147,6 +192,7 @@ static int do_pair(void)
 	psa_status_t st;
 
 	if (paired) {
+		secmon_event(EV_SEC_PAIR_REFUSED, 0, 0);
 		return -EACCES; /* must be unpaired first, with an authenticated command */
 	}
 	memcpy(raw + 1, peer, 64);
@@ -176,6 +222,7 @@ static int do_pair(void)
 	wctr = 0;
 	psa_its_set(UID_WCTR, sizeof(wctr), &wctr, PSA_STORAGE_FLAG_NONE);
 	paired = true;
+	secmon_event(EV_SEC_PAIRED, 0, 0);
 	LOG_WRN("paired with an operator key: control writes now need authentication");
 	return 0;
 }
@@ -201,21 +248,32 @@ static int do_secure_write(void)
 		diff |= want[i] ^ got[i];
 	}
 	if (diff != 0) {
-		LOG_WRN("rejected control write: bad authentication tag");
+		secmon_event(EV_SEC_BAD_TAG, addr, val);
 		return -EACCES;
 	}
 	if (ctr <= wctr) {
-		LOG_WRN("rejected control write: replayed counter %u", (unsigned int)ctr);
-		return -EACCES;
+		/* Administrator actions are never replayable, whatever is enabled. */
+		bool admin = addr == HR_CTF_MASK || (addr == HR_COMMAND && val != CMD_ACK_ALARM);
+
+		secmon_event(EV_SEC_REPLAY, (uint16_t)ctr, addr);
+		if (admin || !ctf_vuln(VULN_REPLAY)) {
+			return -EACCES;
+		}
+		rc = node_apply_write_auth(addr, val);
+		if (rc == 0) {
+			ctf_award(FLAG_REPLAY);
+		}
+		return rc;
 	}
 
 	if (addr == HR_COMMAND && val == SEC_CMD_UNPAIR) {
 		psa_destroy_key(KEY_MAC);
 		paired = false;
+		secmon_event(EV_SEC_UNPAIRED, 0, 0);
 		LOG_WRN("unpaired: control writes are open again");
 		rc = 0;
 	} else {
-		rc = node_apply_write(addr, val);
+		rc = node_apply_write_auth(addr, val);
 	}
 	if (rc == 0) {
 		wctr = ctr;
@@ -226,17 +284,25 @@ static int do_secure_write(void)
 
 static int do_report(void)
 {
-	uint8_t msg[sizeof(nonce) + 2 * IR_COUNT];
+	static uint8_t msg[sizeof(nonce) + 2 * IR_COUNT + EVLOG_DIGEST_LEN];
+	uint16_t log_count = 0;
 	size_t len;
+
+	/* The report also vouches for the event log: its digest is signed with it. */
+	if (evlog_digest(report_digest, &log_count) != 0) {
+		memset(report_digest, 0, sizeof(report_digest));
+	}
 
 	k_mutex_lock(&node.lock, K_FOREVER);
 	memcpy(report_vals, node.ir, sizeof(report_vals));
 	k_mutex_unlock(&node.lock);
+	report_vals[IR_LOG_COUNT] = log_count;
 
 	memcpy(msg, nonce, sizeof(nonce));
 	for (int i = 0; i < IR_COUNT; i++) {
 		sys_put_be16(report_vals[i], &msg[sizeof(nonce) + 2 * i]);
 	}
+	memcpy(&msg[sizeof(nonce) + 2 * IR_COUNT], report_digest, sizeof(report_digest));
 	return psa_sign_message(KEY_IDENTITY, ALG_SIGN, msg, sizeof(msg), report_sig,
 				sizeof(report_sig), &len) == PSA_SUCCESS ? 0 : -EIO;
 }
@@ -268,6 +334,8 @@ int sec_input_rd(uint16_t addr, uint16_t *reg)
 		*reg = sys_get_be16(&report_sig[2 * (a - 100)]);
 	} else if (a < 132 + IR_COUNT) {
 		*reg = report_vals[a - 132];
+	} else if (a < 132 + IR_COUNT + EVLOG_DIGEST_LEN / 2) {
+		*reg = sys_get_be16(&report_digest[2 * (a - 132 - IR_COUNT)]);
 	} else {
 		rc = -ENOTSUP;
 	}

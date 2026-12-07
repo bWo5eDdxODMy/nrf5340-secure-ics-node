@@ -1,0 +1,10 @@
+config ICS_CTF
+	bool "Training build with selectable weaknesses"
+	depends on BUILD_WITH_TFM
+	help
+	  Builds the training/competition firmware. It contains deliberately
+	  weak behaviours, each switched on at run time by an administrator,
+	  and uses its own key and storage identifiers so it never shares
+	  secrets with the production build. Never deploy this build.
+
+source "Kconfig.zephyr"

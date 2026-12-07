@@ -6,10 +6,18 @@
  * Two record kinds share the log, told apart by length:
  *   event record     16 bytes, read back over Modbus (IR_LOGREC)
  *   baseline record  the learned baseline, restored at boot (newest one wins)
+ *
+ * Every event record carries a sequence number that never restarts, so a gap
+ * shows that records are missing, and clearing the log leaves a record of
+ * itself. evlog_digest() hashes the stored records so a signed report can
+ * vouch for a dump (see sec.c).
  */
 #include <zephyr/fs/fcb.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/storage/flash_map.h>
+#if defined(CONFIG_BUILD_WITH_TFM)
+#include <psa/crypto.h>
+#endif
 
 #include "acq.h"
 #include "detect.h"
@@ -23,12 +31,9 @@ LOG_MODULE_REGISTER(evlog, LOG_LEVEL_INF);
 
 struct ev_rec {
 	uint32_t uptime_s;
+	uint32_t seq;
 	uint16_t event;
-	uint16_t score;   /* x100 */
-	uint16_t rms;     /* mg x10 */
-	uint16_t peak;    /* mg x10 */
-	uint16_t dom;     /* Hz x10 */
-	uint16_t boot;
+	uint16_t a, b, c;
 };
 BUILD_ASSERT(sizeof(struct ev_rec) == 16);
 
@@ -42,6 +47,7 @@ struct walk_ctx {
 	uint16_t want;       /* event index to fetch, or UINT16_MAX to just scan */
 	uint16_t events;
 	uint16_t boots;
+	uint32_t last_seq;
 	bool found;
 	bool have_base;
 	struct ev_rec rec;
@@ -50,7 +56,7 @@ struct walk_ctx {
 
 static struct flash_sector sectors[MAX_SECTORS];
 static struct fcb log_fcb = {
-	.f_magic = 0x49435331,
+	.f_magic = 0x49435332,
 	.f_version = 1,
 	.f_sectors = sectors,
 };
@@ -58,6 +64,7 @@ static K_MUTEX_DEFINE(lock);
 static bool ok;
 static uint16_t count;
 static uint16_t boot_count;
+static uint32_t next_seq;
 
 static int walk_cb(struct fcb_entry_ctx *e, void *arg)
 {
@@ -74,6 +81,7 @@ static int walk_cb(struct fcb_entry_ctx *e, void *arg)
 					w->found = true;
 				}
 				w->boots += r.event == EV_BOOT;
+				w->last_seq = MAX(w->last_seq, r.seq);
 			}
 		}
 		w->events++;
@@ -166,6 +174,7 @@ void evlog_init(void)
 
 	scan(&w);
 	boot_count = w.boots + 1;
+	next_seq = w.last_seq + 1;
 	if (w.have_base && w.base.b.windows) {
 		/* Resume on the source the baseline describes, or it would alarm at once. */
 		w.base.b.emulated = w.base.b.emulated == 1;
@@ -180,25 +189,23 @@ void evlog_init(void)
 	LOG_INF("event log: %u records in %u sectors, boot #%u", count, n, boot_count);
 }
 
-void evlog_event(enum node_event ev, float score, const struct features *ft)
+void evlog_put(uint16_t event, uint16_t a, uint16_t b, uint16_t c)
 {
 	struct ev_rec r = {
 		.uptime_s = (uint32_t)(k_uptime_get() / 1000),
-		.event = ev,
-		.score = sat_u16(score * 100.0f),
-		.boot = boot_count,
+		.event = event,
+		.a = event == EV_BOOT ? boot_count : a,
+		.b = b,
+		.c = c,
 	};
 
 	if (!ok) {
 		return;
 	}
-	if (ft) {
-		r.rms = sat_u16(ft->f[F_RMS] * 10.0f);
-		r.peak = sat_u16(ft->f[F_PEAK] * 10.0f);
-		r.dom = sat_u16(ft->f[F_DOMFREQ] * 10.0f);
-	}
 	k_mutex_lock(&lock, K_FOREVER);
+	r.seq = next_seq;
 	if (append(&r, sizeof(r)) == 0) {
+		next_seq++;
 		count++;
 	} else {
 		LOG_ERR("log write failed");
@@ -229,11 +236,50 @@ void evlog_clear(void)
 		store_baseline();
 	}
 	k_mutex_unlock(&lock);
-	publish_count();
-	LOG_INF("event log cleared");
+	evlog_put(EV_LOG_CLEARED, 0, 0, 0);
+	LOG_WRN("event log cleared");
 }
 
-/* Fill the Modbus view of one event record: uptime lo/hi, event, score, rms, peak, dom, boot. */
+#if defined(CONFIG_BUILD_WITH_TFM)
+static int digest_cb(struct fcb_entry_ctx *e, void *arg)
+{
+	struct ev_rec r;
+
+	if (e->loc.fe_data_len != sizeof(r) ||
+	    flash_area_read(e->fap, FCB_ENTRY_FA_DATA_OFF(e->loc), &r, sizeof(r)) != 0) {
+		return 0;
+	}
+	return psa_hash_update(arg, (const uint8_t *)&r, sizeof(r)) == PSA_SUCCESS ? 0 : -EIO;
+}
+
+int evlog_digest(uint8_t *digest, uint16_t *n)
+{
+	psa_hash_operation_t op = PSA_HASH_OPERATION_INIT;
+	size_t len;
+	int rc = -EIO;
+
+	if (!ok) {
+		return -ENOENT;
+	}
+	k_mutex_lock(&lock, K_FOREVER);
+	if (psa_hash_setup(&op, PSA_ALG_SHA_256) == PSA_SUCCESS &&
+	    fcb_walk(&log_fcb, NULL, digest_cb, &op) == 0 &&
+	    psa_hash_finish(&op, digest, EVLOG_DIGEST_LEN, &len) == PSA_SUCCESS) {
+		*n = count;
+		rc = 0;
+	}
+	psa_hash_abort(&op);
+	k_mutex_unlock(&lock);
+	return rc;
+}
+#else
+int evlog_digest(uint8_t *digest, uint16_t *n)
+{
+	return -ENOTSUP;
+}
+#endif
+
+/* Fill the Modbus view of one event record: uptime lo/hi, seq lo/hi, event, a, b, c. */
 int evlog_read_regs(uint16_t index, uint16_t *regs)
 {
 	struct walk_ctx w = {.want = index};
@@ -249,11 +295,11 @@ int evlog_read_regs(uint16_t index, uint16_t *regs)
 	}
 	regs[0] = (uint16_t)w.rec.uptime_s;
 	regs[1] = (uint16_t)(w.rec.uptime_s >> 16);
-	regs[2] = w.rec.event;
-	regs[3] = w.rec.score;
-	regs[4] = w.rec.rms;
-	regs[5] = w.rec.peak;
-	regs[6] = w.rec.dom;
-	regs[7] = w.rec.boot;
+	regs[2] = (uint16_t)w.rec.seq;
+	regs[3] = (uint16_t)(w.rec.seq >> 16);
+	regs[4] = w.rec.event;
+	regs[5] = w.rec.a;
+	regs[6] = w.rec.b;
+	regs[7] = w.rec.c;
 	return 0;
 }

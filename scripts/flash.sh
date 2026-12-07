@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Flash built firmware through the onboard J-Link with probe-rs.
-# usage: flash.sh [secure|app|net|all|unlock]
+# usage: flash.sh [secure|ctf|app|net|all|unlock]
 #   secure  TF-M + bootloader + application, from build.sh secure (application core only)
+#   ctf     the training build, from build.sh ctf
 #   app  plain application build (leaves the network core alone)
 #   net  network core only
 #   all  both
@@ -27,6 +28,9 @@ case $what in
   secure)
     dl --chip nRF5340_xxAA_APPONLY $repo/build/ics_node_ns/zephyr/tfm_merged.hex
     probe-rs reset --chip nRF5340_xxAA_APPONLY --protocol swd ;;
+  ctf)
+    dl --chip nRF5340_xxAA_APPONLY $repo/build/ics_node_ctf/zephyr/tfm_merged.hex
+    probe-rs reset --chip nRF5340_xxAA_APPONLY --protocol swd ;;
   app)
     dl --chip nRF5340_xxAA_APPONLY $app
     probe-rs reset --chip nRF5340_xxAA_APPONLY --protocol swd ;;
@@ -39,5 +43,5 @@ case $what in
     probe-rs reset --chip nRF5340_xxAA --protocol swd ;;
   unlock)
     probe-rs erase --chip nRF5340_xxAA --protocol swd --allow-erase-all ;;
-  *) echo "usage: flash.sh [secure|app|net|all|unlock]" >&2; exit 1 ;;
+  *) echo "usage: flash.sh [secure|ctf|app|net|all|unlock]" >&2; exit 1 ;;
 esac

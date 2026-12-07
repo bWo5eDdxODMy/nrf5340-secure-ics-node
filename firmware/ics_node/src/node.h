@@ -22,6 +22,19 @@ enum {
 	IR_MEAN_X, IR_MEAN_Y, IR_MEAN_Z, IR_GYRO_X, IR_GYRO_Y, IR_GYRO_Z,
 	IR_MAG_X, IR_MAG_Y, IR_MAG_Z, IR_TEMP, IR_ALARMS, IR_LOG_COUNT,
 	IR_UPTIME_LO, IR_UPTIME_HI, IR_FS, IR_BASELINE_N, IR_FW, IR_OVER, IR_DROPPED,
+	/* process (pump station) */
+	IR_LEVEL,       /* tank level, % x10 */
+	IR_INFLOW,      /* % per second x10 */
+	IR_OUTFLOW,     /* % per second x10 */
+	IR_PUMP_RPM,
+	IR_PRESSURE,    /* discharge pressure, kPa x10 */
+	IR_PROC,        /* same bits as the discrete inputs */
+	IR_TRIP_CAUSE,  /* enum trip_cause */
+	IR_INCIDENTS,   /* latched INC_* bits */
+	/* security monitor */
+	IR_SEC_EVENTS,  /* security events since boot */
+	IR_SEC_LAST,    /* most recent security event code */
+	IR_CTF,         /* bit 15: training build; low bits: enabled weaknesses */
 	IR_COUNT
 };
 #define IR_WAVEFORM 100           /* WINDOW_LEN registers, mg, mean removed */
@@ -52,11 +65,56 @@ enum {
 	HR_SNAP_AXIS,     /* 0..2: axis shown in the waveform registers */
 	HR_SNAP_HOLD,     /* 1 = freeze waveform and spectrum registers */
 	HR_LOG_INDEX,     /* record shown at IR_LOGREC, 0 = oldest */
+	HR_SP_START,      /* auto control: pump starts at this level, % */
+	HR_SP_STOP,       /* auto control: pump stops at this level, % */
+	HR_SP_HH,         /* high-high interlock: inlet closes, % */
+	HR_SP_LL,         /* low-low interlock: pump inhibited, % */
+	HR_INFLOW,        /* simulated inflow with the inlet open, % per second x10 */
+	HR_VIB_TRIP,      /* 1 = a vibration alarm trips the pump */
+	HR_CTF_MASK,      /* training build: enabled weaknesses (administrator only) */
+	HR_MAINT_PIN,     /* training build: maintenance login */
 	HR_COUNT
 };
 
 enum node_cmd { CMD_NONE, CMD_LEARN, CMD_ACK_ALARM, CMD_CLEAR_BASELINE, CMD_CLEAR_LOG,
-		CMD_UNPAIR /* handled in sec.c */, CMD_REBOOT };
+		CMD_UNPAIR /* handled in sec.c */, CMD_REBOOT, CMD_PROC_RESET,
+		CMD_CTF_REVEAL, CMD_CTF_RESET, CMD_COUNT };
+
+/* Event codes in the flash log. a/b/c are the three data words of a record. */
+enum node_event {
+	EV_BOOT = 1,      /* a = boot number */
+	EV_ALARM_ON,      /* a = score x100, b = rms mg x10, c = dominant Hz x10 */
+	EV_ALARM_OFF,
+	EV_BASELINE,
+	EV_PERIODIC,
+	EV_LOG_CLEARED,
+	/* process */
+	EV_PUMP = 16,     /* a = 1 start / 0 stop, b = source (enum src) */
+	EV_TRIP,          /* a = enum trip_cause */
+	EV_TRIP_RESET,    /* b = source */
+	EV_INCIDENT,      /* a = INC_* bit */
+	EV_MODE,          /* a = 1 auto / 0 manual, b = source */
+	EV_OVERRIDE,      /* a = 1 on / 0 off, b = source */
+	EV_ESTOP,         /* a = 1 pressed / 0 released */
+	/* security; c = how many times it happened since the previous record of this kind */
+	EV_SEC_REJECTED = 32, /* a = address (0x4000 + n for coil n), b = value */
+	EV_SEC_BAD_TAG,
+	EV_SEC_REPLAY,        /* a = counter low word */
+	EV_SEC_PAIRED,
+	EV_SEC_UNPAIRED,
+	EV_SEC_PAIR_REFUSED,
+	EV_SEC_WRITE,         /* accepted control write: a = address, b = value */
+	EV_SEC_WRITE_AUTH,    /* the same, authenticated */
+	EV_SEC_MAINT_FAIL,
+	EV_SEC_MAINT_LOGIN,
+	EV_SEC_DIAG_RANGE,    /* a = offset, b = length */
+	EV_SEC_CTF_MASK,      /* a = new mask */
+	EV_SEC_FLAG,          /* a = flag index */
+	EV_SEC_BLE,           /* a = 1 connected, 2 secured, 3 write accepted, 4 write refused */
+	EV_SEC_BAD_ADDR,      /* a = address */
+	EV_SEC_LAST
+};
+enum src { SRC_AUTO, SRC_LOCAL, SRC_REMOTE, SRC_REMOTE_AUTH, SRC_INTERLOCK };
 enum emu_fault { FAULT_NONE, FAULT_IMBALANCE, FAULT_MISALIGNMENT, FAULT_BEARING,
 		 FAULT_LOOSENESS, FAULT_SENSOR_STUCK, FAULT_COUNT };
 
@@ -75,6 +133,7 @@ void node_init(void);
 uint16_t node_hr(int idx);
 uint16_t node_take_command(void);
 void node_set_status(uint16_t bits, bool on);
+void node_post_command(uint16_t cmd);
 
 static inline uint16_t sat_u16(float v)
 {

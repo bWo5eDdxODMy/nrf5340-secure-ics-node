@@ -13,6 +13,12 @@ void node_init(void)
 	node.hr[HR_LEARN_WINDOWS] = 20;
 	node.hr[HR_PERSISTENCE] = 3;
 	node.hr[HR_SNAP_AXIS] = 2;
+	node.hr[HR_SP_START] = 70;
+	node.hr[HR_SP_STOP] = 30;
+	node.hr[HR_SP_HH] = 90;
+	node.hr[HR_SP_LL] = 10;
+	node.hr[HR_INFLOW] = 20;
+	node.hr[HR_VIB_TRIP] = 1;
 	node.ir[IR_FW] = FW_VERSION;
 }
 
@@ -45,5 +51,12 @@ void node_set_status(uint16_t bits, bool on)
 	} else {
 		node.ir[IR_STATUS] &= ~bits;
 	}
+	k_mutex_unlock(&node.lock);
+}
+
+void node_post_command(uint16_t cmd)
+{
+	k_mutex_lock(&node.lock, K_FOREVER);
+	node.pending_cmd = cmd;
 	k_mutex_unlock(&node.lock);
 }
