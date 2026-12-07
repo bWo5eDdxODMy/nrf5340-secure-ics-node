@@ -3,7 +3,7 @@
 
 The application core is halted and its TWIM1 peripheral is operated through
 probe-rs's GDB server. That server writes memory one byte at a time, which
-peripheral registers reject, so a 16-byte routine is placed in RAM and run on
+peripheral registers reject, so an 18-byte routine is placed in RAM and run on
 the core to do the 32-bit register writes. Enough to scan a bus and read or
 write sensor registers on an Arduino shield.
 
@@ -35,9 +35,11 @@ TWIM = 0x50009000          # TWIM1, secure alias
 GPIO = {0: 0x50842500, 1: 0x50842800}
 TXBUF, RXBUF = 0x20002000, 0x20002100
 STUB, POKES = 0x20003000, 0x20003100
+MPU_CTRL = 0xE000ED94
 # r4 -> list of (address, value) pairs ending in address 0:
+#   cpsid i   (so the firmware's interrupts cannot take the CPU away from the routine)
 #   loop: ldr r0,[r4]; ldr r1,[r4,#4]; adds r4,#8; cmp r0,#0; beq done; str r1,[r0]; b loop; done: bkpt
-STUB_CODE = bytes.fromhex("2068 6168 0834 0028 01d0 0160 f8e7 00be")
+STUB_CODE = bytes.fromhex("72b6 2068 6168 0834 0028 01d0 0160 f8e7 00be")
 MAX_POKES = 30
 
 TASKS_STARTRX, TASKS_STARTTX, TASKS_STOP = 0x000, 0x008, 0x014
@@ -109,6 +111,11 @@ class Gdb:
 
     def halt(self):
         self.cmd("?")
+        # Firmware such as Zephyr marks RAM non-executable; MPU_CTRL = 0 turns the MPU off.
+        # (All-zero values survive the server's byte-wise writes.)
+        self.write(MPU_CTRL, bytes(4))
+        if self.r32(MPU_CTRL) != 0:
+            raise IOError("could not disable the MPU")
         self.write(STUB, STUB_CODE)
 
     def poke(self, pairs):
