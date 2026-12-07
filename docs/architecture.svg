@@ -1,99 +1,109 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 540" font-family="'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="'Segoe UI',Helvetica,Arial,sans-serif">
   <style>
-    .t{fill:#1a2332}.s{fill:#45546b}.w{fill:#ffffff}
-    text{dominant-baseline:middle}
-    .h{font-size:15px;font-weight:700}
-    .l{font-size:12.5px}.sm{font-size:11px;fill:#45546b}
-    .pin{font-size:10.5px;fill:#6b7890}
+    text{fill:#10151c;dominant-baseline:middle}
+    .ttl{font-size:19px;font-weight:700}
+    .sub{font-size:12px;fill:#5b6672}
+    .m{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+    .hdr{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:10.5px;font-weight:700;letter-spacing:.3px}
+    .bx{font-size:11.5px;font-weight:700}
+    .n{font-size:10px;fill:#4a545f}
+    .mn{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:9.5px;fill:#5b6672}
+    .box{fill:#ffffff;stroke:#c3cedd;stroke-width:1.2}
+    .sig{fill:none;stroke:#1b5fc4;stroke-width:1.4}
   </style>
-  <rect width="920" height="540" fill="#f4f6fa"/>
-  <text x="28" y="34" class="t" font-size="20" font-weight="700">nrf5340-secure-ics-node — system architecture</text>
-  <text x="28" y="56" class="sm" font-size="12.5">One nRF5340 DK emulating a secure industrial RTU: two CPU cores, a hardware root of trust, and three ways in.</text>
+  <rect width="960" height="600" fill="#ffffff"/>
+  <text x="30" y="34" class="ttl">System architecture — cores, trust boundary, data paths</text>
+  <text x="30" y="55" class="sub">One nRF5340: a non-secure application core, a TrustZone secure world holding the keys, and a radio core. Three host paths.</text>
+  <line x1="30" y1="70" x2="930" y2="70" stroke="#d2d9e2"/>
 
-  <!-- nRF5340 chip boundary -->
-  <rect x="28" y="78" width="556" height="430" rx="12" fill="#eaf0fb" stroke="#2f6df0" stroke-width="1.5"/>
-  <text x="48" y="100" class="t h">nRF5340  (dual-core SoC)</text>
+  <!-- chip region -->
+  <rect x="30" y="86" width="600" height="458" rx="4" fill="none" stroke="#10151c" stroke-width="1.6"/>
+  <text x="44" y="104" class="hdr">nRF5340  SoC</text>
 
-  <!-- Application core / non-secure -->
-  <rect x="48" y="116" width="516" height="150" rx="9" fill="#ffffff" stroke="#c3cedd"/>
-  <text x="66" y="138" class="t h">Application core · non-secure world</text>
-  <rect x="66" y="150" width="150" height="104" rx="7" fill="#f4f6fa" stroke="#c3cedd"/>
-  <text x="141" y="170" class="t l" text-anchor="middle" font-weight="700">Vibration pipeline</text>
-  <text x="141" y="190" class="sm" text-anchor="middle">acquire → FFT features</text>
-  <text x="141" y="207" class="sm" text-anchor="middle">baseline + anomaly score</text>
-  <text x="141" y="224" class="sm" text-anchor="middle">real sensor / emulated</text>
-  <text x="141" y="241" class="sm" text-anchor="middle">machine with faults</text>
-  <rect x="226" y="150" width="150" height="104" rx="7" fill="#f4f6fa" stroke="#c3cedd"/>
-  <text x="301" y="170" class="t l" text-anchor="middle" font-weight="700">Process &amp; PLC logic</text>
-  <text x="301" y="190" class="sm" text-anchor="middle">pump-station model</text>
-  <text x="301" y="207" class="sm" text-anchor="middle">level control + interlocks</text>
-  <text x="301" y="224" class="sm" text-anchor="middle">coils / discrete inputs</text>
-  <text x="301" y="241" class="sm" text-anchor="middle">LEDs + buttons = panel</text>
-  <rect x="386" y="150" width="162" height="104" rx="7" fill="#f4f6fa" stroke="#c3cedd"/>
-  <text x="467" y="170" class="t l" text-anchor="middle" font-weight="700">Modbus RTU server</text>
-  <text x="467" y="190" class="sm" text-anchor="middle">input / holding regs</text>
-  <text x="467" y="207" class="sm" text-anchor="middle">coils + discrete inputs</text>
-  <text x="467" y="224" class="sm" text-anchor="middle">vendor diagnostic fn</text>
-  <text x="467" y="241" class="sm" text-anchor="middle">security monitor + log</text>
+  <!-- application core -->
+  <rect x="44" y="116" width="572" height="126" rx="3" fill="#f7f9fc" stroke="#c3cedd"/>
+  <text x="56" y="133" class="hdr" fill="#3a434e">APPLICATION CORE · NON-SECURE (CMSE)</text>
+  <rect x="56" y="144" width="178" height="86" class="box"/>
+  <text x="68" y="162" class="bx">Vibration DSP</text>
+  <text x="68" y="182" class="n">FFT features · baseline</text>
+  <text x="68" y="198" class="n">z-score anomaly score</text>
+  <text x="68" y="216" class="mn">acq · detect · emu</text>
+  <rect x="246" y="144" width="178" height="86" class="box"/>
+  <text x="258" y="162" class="bx">Process / PLC</text>
+  <text x="258" y="182" class="n">pump model · interlocks</text>
+  <text x="258" y="198" class="n">coils · discrete inputs</text>
+  <text x="258" y="216" class="mn">proc · LEDs/buttons</text>
+  <rect x="436" y="144" width="168" height="86" class="box"/>
+  <text x="448" y="162" class="bx">Modbus RTU</text>
+  <text x="448" y="182" class="n">regs · coils · diag fn</text>
+  <text x="448" y="198" class="n">security monitor · log</text>
+  <text x="448" y="216" class="mn">unit 1 · 115200 8N1</text>
 
-  <!-- TF-M secure world -->
-  <rect x="48" y="276" width="516" height="104" rx="9" fill="#e7f5ee" stroke="#1f9d6b" stroke-width="1.5"/>
-  <text x="66" y="298" class="t h" fill="#157a51">Secure world · Arm TrustZone (TF-M)</text>
-  <text x="66" y="320" class="sm">Keys are generated here and never leave. Application code calls them through PSA Crypto.</text>
-  <rect x="66" y="330" width="150" height="38" rx="6" fill="#ffffff" stroke="#1f9d6b"/>
-  <text x="141" y="349" class="t sm" text-anchor="middle" font-weight="700">Identity key (ECDSA)</text>
-  <rect x="226" y="330" width="150" height="38" rx="6" fill="#ffffff" stroke="#1f9d6b"/>
-  <text x="301" y="349" class="t sm" text-anchor="middle" font-weight="700">Pairing (ECDH→HMAC)</text>
-  <rect x="386" y="330" width="162" height="38" rx="6" fill="#ffffff" stroke="#1f9d6b"/>
-  <text x="467" y="349" class="t sm" text-anchor="middle" font-weight="700">Counters · sealed storage</text>
+  <!-- trust boundary -->
+  <line x1="44" y1="256" x2="616" y2="256" stroke="#167a53" stroke-width="1.4" stroke-dasharray="6 3"/>
+  <rect x="196" y="247" width="268" height="18" fill="#ffffff"/>
+  <text x="330" y="256" class="hdr" fill="#167a53" text-anchor="middle">TrustZone boundary · PSA Crypto calls only</text>
 
-  <!-- Network core -->
-  <rect x="48" y="390" width="516" height="104" rx="9" fill="#ffffff" stroke="#c3cedd"/>
-  <text x="66" y="412" class="t h">Network core · 2.4 GHz radio</text>
-  <text x="66" y="434" class="sm">Zephyr open-source controller. Idle until an alarm, then a signed BLE alert beacon.</text>
-  <text x="66" y="454" class="sm">Also the hardware random source that seeds key generation.</text>
-  <rect x="386" y="424" width="162" height="52" rx="6" fill="#fdecea" stroke="#e0533d"/>
-  <text x="467" y="444" class="t sm" text-anchor="middle" font-weight="700">BLE alert beacon</text>
-  <text x="467" y="461" class="sm" text-anchor="middle">counter + HMAC tag</text>
+  <!-- secure world -->
+  <rect x="44" y="272" width="572" height="104" rx="3" fill="#f3faf6" stroke="#167a53"/>
+  <text x="56" y="289" class="hdr" fill="#157a51">SECURE WORLD · TF-M — keys never leave</text>
+  <rect x="56" y="300" width="178" height="64" class="box"/>
+  <text x="68" y="318" class="bx">Identity key</text>
+  <text x="68" y="337" class="n">ECDSA P-256 · signs reports</text>
+  <text x="68" y="353" class="mn">key 0x1101</text>
+  <rect x="246" y="300" width="178" height="64" class="box"/>
+  <text x="258" y="318" class="bx">Pairing key</text>
+  <text x="258" y="337" class="n">ECDH → HKDF → HMAC</text>
+  <text x="258" y="353" class="mn">key 0x1103</text>
+  <rect x="436" y="300" width="168" height="64" class="box"/>
+  <text x="448" y="318" class="bx">Sealed storage</text>
+  <text x="448" y="337" class="n">counters · boot epoch</text>
+  <text x="448" y="353" class="mn">ITS uid 0x11xx</text>
 
-  <!-- MCUboot ribbon -->
-  <rect x="588" y="78" width="120" height="430" rx="10" fill="#fff6e6" stroke="#e8a13a" stroke-width="1.5"/>
-  <text x="648" y="104" class="t l" text-anchor="middle" font-weight="700" fill="#9c6a10">MCUboot</text>
-  <text x="648" y="300" class="s" text-anchor="middle" font-size="12" transform="rotate(-90 648 300)">verifies signed TF-M + app images at every boot</text>
+  <!-- network core -->
+  <rect x="44" y="396" width="572" height="90" rx="3" fill="#f7f9fc" stroke="#c3cedd"/>
+  <text x="56" y="413" class="hdr" fill="#3a434e">NETWORK CORE · 2.4 GHz RADIO</text>
+  <rect x="56" y="424" width="268" height="52" class="box"/>
+  <text x="68" y="442" class="bx">BLE controller <tspan class="mn" font-weight="400">(Zephyr, HCI over IPC)</tspan></text>
+  <text x="68" y="462" class="n">idle until an alarm, then a signed beacon</text>
+  <rect x="336" y="424" width="268" height="52" class="box"/>
+  <text x="348" y="442" class="bx">Hardware RNG</text>
+  <text x="348" y="462" class="n">entropy for key generation (not TF-M's seed)</text>
 
-  <!-- External clients -->
-  <rect x="724" y="116" width="168" height="112" rx="9" fill="#ffffff" stroke="#c3cedd"/>
-  <text x="808" y="138" class="t l" text-anchor="middle" font-weight="700">Operator / SCADA</text>
-  <text x="808" y="162" class="sm" text-anchor="middle">icsnode.py or any</text>
-  <text x="808" y="179" class="sm" text-anchor="middle">Modbus master</text>
-  <text x="808" y="196" class="sm" text-anchor="middle">pair · attest</text>
-  <text x="808" y="213" class="sm" text-anchor="middle">authenticated writes</text>
+  <!-- MCUboot -->
+  <rect x="44" y="500" width="572" height="32" rx="3" fill="#fdf7ec" stroke="#b7791f"/>
+  <text x="56" y="516" class="bx" fill="#8a5a0f">MCUboot</text>
+  <text x="150" y="516" class="n">verifies the signed TF-M + application images at every boot</text>
 
-  <rect x="724" y="256" width="168" height="96" rx="9" fill="#ffffff" stroke="#c3cedd"/>
-  <text x="808" y="278" class="t l" text-anchor="middle" font-weight="700">BLE listener</text>
-  <text x="808" y="301" class="sm" text-anchor="middle">verifies alert beacons</text>
-  <text x="808" y="318" class="sm" text-anchor="middle">authentic / forged /</text>
-  <text x="808" y="335" class="sm" text-anchor="middle">replayed</text>
+  <!-- external actors -->
+  <rect x="700" y="116" width="230" height="92" class="box"/>
+  <text x="715" y="136" class="bx">Operator / SCADA</text>
+  <text x="715" y="158" class="n">any Modbus master (icsnode.py,</text>
+  <text x="715" y="174" class="n">pymodbus, OpenPLC, a PLC)</text>
+  <text x="715" y="194" class="mn">pair · attest · auth writes</text>
 
-  <rect x="724" y="380" width="168" height="114" rx="9" fill="#ffffff" stroke="#c3cedd"/>
-  <text x="808" y="402" class="t l" text-anchor="middle" font-weight="700">Forensics</text>
-  <text x="808" y="425" class="sm" text-anchor="middle">signed log digest</text>
-  <text x="808" y="442" class="sm" text-anchor="middle">gap + tamper check</text>
-  <text x="808" y="459" class="sm" text-anchor="middle">security-event trail</text>
+  <rect x="700" y="256" width="230" height="78" class="box"/>
+  <text x="715" y="276" class="bx">BLE listener</text>
+  <text x="715" y="298" class="n">decodes alert beacons,</text>
+  <text x="715" y="316" class="n">flags forged / replayed</text>
 
-  <!-- links -->
-  <g stroke="#45546b" stroke-width="1.6" fill="none">
-    <path d="M708 172 H724"/>
-    <path d="M708 300 H724"/>
-    <path d="M708 437 H724"/>
-  </g>
-  <!-- interface labels on the chip edge -->
-  <g>
-    <rect x="548" y="196" width="40" height="18" rx="4" fill="#2f6df0"/>
-    <text x="568" y="206" class="w" font-size="10" text-anchor="middle" font-weight="700">UART</text>
-    <rect x="548" y="216" width="40" height="18" rx="4" fill="#2f6df0"/>
-    <text x="568" y="225" class="w" font-size="10" text-anchor="middle" font-weight="700">USB</text>
-    <rect x="548" y="432" width="40" height="18" rx="4" fill="#e0533d"/>
-    <text x="568" y="441" class="w" font-size="10" text-anchor="middle" font-weight="700">BLE</text>
-  </g>
+  <rect x="700" y="384" width="230" height="92" class="box"/>
+  <text x="715" y="404" class="bx">Forensics host</text>
+  <text x="715" y="426" class="n">verifies the signed log digest,</text>
+  <text x="715" y="442" class="n">checks for gaps / tampering,</text>
+  <text x="715" y="458" class="n">reviews the security-event trail</text>
+
+  <!-- signal paths -->
+  <circle cx="662" cy="187" r="2.6" fill="#1b5fc4"/>
+  <path d="M604 187 H662 V160 H700 M662 187 V430 H700" class="sig"/>
+  <polygon points="700,160 690,156 690,164" fill="#1b5fc4"/>
+  <polygon points="700,430 690,426 690,434" fill="#1b5fc4"/>
+  <text x="648" y="176" class="mn" text-anchor="middle">Modbus · UART0 / USB</text>
+  <text x="666" y="414" class="mn">reports · log digest</text>
+  <path d="M604 450 H648 V300 H700" class="sig"/>
+  <polygon points="700,300 690,296 690,304" fill="#1b5fc4"/>
+  <text x="628" y="286" class="mn">BLE</text>
+  <!-- SWD note -->
+  <text x="44" y="566" class="mn" fill="#5b6672">SWD debug port — open on the bench (a fielded unit locks it)</text>
+  <text x="930" y="566" class="mn" fill="#5b6672" text-anchor="end">solid blue = data path to a host</text>
 </svg>
