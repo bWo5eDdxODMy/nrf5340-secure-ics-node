@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PS-01 Pump Station HMI</title>
+<style>
+:root{
+  --bg:#070b10; --panel:#0e151d; --panel2:#121b25; --line:#1f2c3a; --ink:#d7e3ee; --dim:#7388a0;
+  --cyan:#35c8ff; --green:#33e08a; --amber:#ffb224; --red:#ff4d4d; --violet:#b08cff;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; --sans:-apple-system,"Segoe UI",Inter,Roboto,sans-serif;
+}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#2a3b4d transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden}
+#app{height:100vh;display:grid;grid-template-rows:54px 1fr 212px;grid-template-columns:1fr 348px;gap:10px;padding:10px}
+header{grid-column:1/3;display:flex;align-items:center;gap:16px;padding:0 16px;background:linear-gradient(180deg,#121c27,#0c131b);
+  border:1px solid var(--line);border-radius:10px}
+header h1{font-size:17px;margin:0;letter-spacing:.14em;font-weight:700}
+header h1 span{color:var(--cyan)}
+header .sub{font-family:var(--mono);font-size:12px;color:var(--dim)}
+.chip{font-family:var(--mono);font-size:11px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.chip.live{color:var(--green);border-color:#1d6b46;background:#0c2319}
+.chip.demo{color:var(--violet);border-color:#4b3a80;background:#17122b}
+.chip.off{color:var(--red);border-color:#7a2424;background:#2a0f0f}
+.chip.train{color:#1a1200;background:repeating-linear-gradient(135deg,#ffb224 0 10px,#e09a10 10px 20px);border-color:#ffb224;font-weight:700}
+.chip.hard{color:var(--cyan);border-color:#17557a;background:#0a1c29}
+.grow{flex:1}
+#alarm{font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.08em;padding:6px 14px;border-radius:6px;display:none}
+#alarm.on{display:block;color:#fff;background:var(--red);animation:blink 1s steps(2) infinite}
+#alarm.warn{display:block;color:#1a1200;background:var(--amber)}
+@keyframes blink{50%{opacity:.45}}
+#scene{position:relative;background:radial-gradient(ellipse at 50% 30%,#122031,#080d13 75%);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-height:0;display:flex;flex-direction:column}
+#stage{position:relative;flex:1;min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#attack{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 140px 30px rgba(255,40,40,.55);opacity:0;transition:opacity .25s}
+#attack.on{opacity:1;animation:blink .5s steps(2) infinite}
+#attackmsg{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.12em;
+  background:var(--red);color:#fff;padding:6px 14px;border-radius:6px;display:none}
+#attack.on+#attackmsg{display:block}
+aside{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+#bottom{grid-column:1/3;display:grid;grid-template-columns:1.25fr 1fr 300px;gap:10px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:0;display:flex;flex-direction:column}
+aside .card{flex:none}
+.card h2{margin:0 0 8px;font-size:10.5px;letter-spacing:.2em;color:var(--dim);font-weight:700;text-transform:uppercase;display:flex;justify-content:space-between}
+.card h2 b{color:var(--ink);font-family:var(--mono);letter-spacing:0;font-weight:500}
+/* local panel replica */
+.leds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.led{text-align:center;font-family:var(--mono);font-size:9.5px;color:var(--dim)}
+.led i{display:block;width:22px;height:22px;margin:0 auto 5px;border-radius:50%;background:#152018;border:2px solid #0a0f0c;box-shadow:inset 0 2px 3px rgba(255,255,255,.08)}
+.led.on i{background:radial-gradient(circle at 35% 30%,#d8ffe9,#33e08a 45%,#0e7a44);box-shadow:0 0 14px 3px rgba(51,224,138,.75)}
+.led.red.on i{background:radial-gradient(circle at 35% 30%,#ffe0e0,#ff4d4d 45%,#8a1414);box-shadow:0 0 14px 3px rgba(255,77,77,.8)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pb{position:relative;border:0;border-radius:9px;padding:7px 6px 6px;background:linear-gradient(180deg,#273444,#17212d);color:var(--ink);
+  font-family:var(--mono);font-size:10.5px;text-align:center;box-shadow:0 4px 0 #080c11,0 5px 10px rgba(0,0,0,.5);transition:transform .07s,box-shadow .07s;cursor:default}
+.pb b{display:block;font-size:12.5px;font-family:var(--sans);letter-spacing:.04em;margin-bottom:2px}
+.pb small{color:var(--dim)}
+.pb .cap{width:22px;height:22px;border-radius:50%;margin:0 auto 4px;background:radial-gradient(circle at 35% 30%,#59677a,#1b2430);border:2px solid #0a0f15}
+.pb.down{transform:translateY(4px);box-shadow:0 0 0 #080c11,0 0 14px rgba(53,200,255,.6);background:linear-gradient(180deg,#1b4d68,#123245)}
+.pb.down .cap{background:radial-gradient(circle at 35% 30%,#c9f1ff,#35c8ff 50%,#0d5f85)}
+.pb.estop .cap{background:radial-gradient(circle at 35% 30%,#ff9a9a,#d42020 55%,#6d0d0d)}
+.pb.estop.down{box-shadow:0 0 18px rgba(255,60,60,.9);background:linear-gradient(180deg,#6a1919,#3c0e0e)}
+.pb.click{cursor:pointer}
+.pb.click:hover{filter:brightness(1.15)}
+/* interlocks */
+.rows{display:grid;gap:4px;font-family:var(--mono);font-size:11.5px}
+.row{display:flex;align-items:center;gap:8px;padding:3px 8px;border-radius:6px;background:var(--panel2);border:1px solid transparent}
+.row i{width:10px;height:10px;border-radius:50%;background:#26323f;flex:none}
+.row span{flex:1}.row em{font-style:normal;color:var(--dim)}
+.row.g i{background:var(--green);box-shadow:0 0 8px var(--green)}
+.row.a{border-color:#6b4a0c}.row.a i{background:var(--amber);box-shadow:0 0 8px var(--amber)}.row.a em{color:var(--amber)}
+.row.r{border-color:#7a2424;background:#2a1010}.row.r i{background:var(--red);box-shadow:0 0 8px var(--red)}.row.r em{color:#ff9a9a}
+canvas.fill{flex:1;width:100%;min-height:0}
+#spec{height:64px;flex:none}
+.kv{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11.5px;color:var(--dim);margin-top:6px}
+.kv b{color:var(--ink);font-weight:500}
+.bar{position:relative;height:10px;border-radius:5px;background:#0a1016;border:1px solid var(--line);margin-top:8px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#33e08a,#ffb224 70%,#ff4d4d);width:0}
+.bar u{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff}
+#events{flex:1;overflow:auto;font-family:var(--mono);font-size:11px;display:flex;flex-direction:column;gap:2px}
+.ev{display:grid;grid-template-columns:54px 150px 1fr;gap:8px;padding:3px 6px;border-radius:4px;border-left:3px solid #2b3a4a}
+.ev.new{animation:flash 1.6s ease-out}
+@keyframes flash{0%{background:#24506b}100%{background:transparent}}
+.ev time{color:var(--dim)}.ev.p{border-left-color:var(--cyan)}.ev.i{border-left-color:var(--amber);color:#ffd68a}
+.ev.s{border-left-color:var(--red);color:#ffb3b3}.ev.ok{border-left-color:var(--green)}
+.ctl{display:none;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:rgba(8,12,17,.92);border-top:1px solid var(--line)}
+.ctl.on{display:flex}
+.ctl span.t{font-size:10px;letter-spacing:.18em;color:var(--dim);font-weight:700;margin-right:4px}
+.ctl span.sep{width:1px;height:20px;background:var(--line);margin:0 2px}
+.ctl button,.ctl select{font-family:var(--mono);font-size:11px;padding:6px 9px;border-radius:6px;border:1px solid #2a3b4d;background:#16212d;color:var(--ink);cursor:pointer}
+.ctl button:hover{background:#1e2e3f;border-color:var(--cyan)}
+.ctl button.warn{border-color:#6b4a0c;color:var(--amber)}
+.ctl label{font-family:var(--mono);font-size:10.5px;color:var(--dim);display:flex;gap:6px;align-items:center}
+.ctl input[type=range]{width:90px}
+#offline{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,8,12,.82);font-family:var(--mono);text-align:center;color:var(--dim);z-index:5}
+#offline.on{display:flex}
+#offline b{display:block;color:var(--red);font-size:20px;letter-spacing:.2em;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>PS-01 <span>PUMP STATION</span></h1>
+    <span class="sub">RTU-01 · nRF5340 · Modbus RTU</span>
+    <span class="grow"></span>
+    <span id="alarm"></span>
+    <span class="chip" id="build">—</span>
+    <span class="chip" id="conn">CONNECTING</span>
+    <span class="chip" id="up">uptime —</span>
+    <span class="chip" id="clock">—</span>
+  </header>
+
+  <section id="scene">
+    <div id="stage">
+      <canvas id="cv"></canvas>
+      <div id="attack"></div><div id="attackmsg">SECURITY EVENT ON THE CONTROL NETWORK</div>
+      <div id="offline"><div><b>NO DATA</b><span id="offmsg">waiting for the RTU…</span></div></div>
+    </div>
+    <div class="ctl" id="ctl">
+      <span class="t">OPERATOR</span>
+      <button data-c="pump" data-v="1">PUMP START</button><button data-c="pump" data-v="0">STOP</button><span class="sep"></span>
+      <button data-c="inlet" data-v="1">INLET OPEN</button><button data-c="inlet" data-v="0">CLOSE</button><span class="sep"></span>
+      <button data-c="auto" data-v="1">AUTO</button><button data-c="auto" data-v="0">MANUAL</button><span class="sep"></span>
+      <button data-c="reset" data-v="1">RESET TRIP / ACK</button><span class="sep"></span>
+      <select id="fault">
+        <option value="0">machine: healthy</option><option value="1">fault: imbalance</option>
+        <option value="2">fault: misalignment</option><option value="3">fault: bearing</option>
+        <option value="4">fault: looseness</option><option value="5">fault: sensor stuck</option>
+      </select>
+      <label>severity <input type="range" id="sev" min="0" max="100" value="50"><span id="sevv">50</span></label><span class="sep"></span>
+      <button data-c="override" data-v="1" class="warn">BYPASS INTERLOCKS</button><button data-c="override" data-v="0">RESTORE</button>
+      <button data-c="proc-reset" data-v="1" class="warn">RESET PROCESS</button>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Local panel <b>on the board</b></h2>
+      <div class="leds">
+        <div class="led" id="led1"><i></i>LED1<br>PUMP</div>
+        <div class="led" id="led2"><i></i>LED2<br>INLET</div>
+        <div class="led red" id="led3"><i></i>LED3<br>TRIP</div>
+        <div class="led" id="led4"><i></i>LED4<br>BEAT</div>
+      </div>
+      <div class="btns">
+        <button class="pb" id="b1"><div class="cap"></div><b>BUTTON 1</b>start / stop<br><small>P0.23</small></button>
+        <button class="pb estop" id="b2"><div class="cap"></div><b>BUTTON 2</b>E-stop<br><small>P0.24</small></button>
+        <button class="pb" id="b3"><div class="cap"></div><b>BUTTON 3</b>reset / ack<br><small>P0.08</small></button>
+        <button class="pb" id="b4"><div class="cap"></div><b>BUTTON 4</b>maint key<br><small>P0.09</small></button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Interlocks &amp; mode</h2>
+      <div class="rows" id="locks"></div>
+    </div>
+    <div class="card">
+      <h2>Vibration VT-101 <b id="vsrc"></b></h2>
+      <canvas id="spec"></canvas>
+      <div class="bar"><i id="scorebar"></i><u id="scoremark"></u></div>
+      <div class="kv"><span>anomaly score</span><b id="score">—</b></div>
+      <div class="kv"><span>rms / dominant</span><b id="vib">—</b></div>
+    </div>
+  </aside>
+
+  <section id="bottom">
+    <div class="card"><h2>Trend <b>level · pressure · score</b></h2><canvas id="trend" class="fill"></canvas></div>
+    <div class="card"><h2>Event log <b id="evn"></b></h2><div id="events"></div></div>
+    <div class="card">
+      <h2>Security</h2>
+      <div class="rows" id="sec"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const C = {cyan:"#35c8ff", green:"#33e08a", amber:"#ffb224", red:"#ff4d4d", dim:"#7388a0", ink:"#d7e3ee", water:"#22b8ff"};
+const MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
+
+let S = null;                 // latest snapshot from the server
+const V = {level:50, rpm:0, pressure:17, inflow:0, outflow:0, valve:0, rms:0, angle:0, puddle:0};  // smoothed for drawing
+const trend = [];             // {level, pressure, score}
+const seen = new Set();       // event sequence numbers already shown
+let firstBatch = true;
+const flash = {b1:0, b3:0};
+const parts = [];             // particles: {x,y,vx,vy,life,max,kind,r}
+
+/* ---------- data ---------- */
+async function poll() {
+  try {
+    const r = await fetch("/api/state", {cache: "no-store"});
+    S = await r.json();
+  } catch (e) { S = {ok: false, error: "HMI server not reachable"}; }
+  updateDom();
+  setTimeout(poll, 250);
+}
+
+async function send(cmd, value) {
+  try {
+    const r = await fetch("/api/cmd", {method: "POST", headers: {"Content-Type": "application/json", "X-HMI-Token": TOKEN},
+                                        body: JSON.stringify({cmd, value})});
+    if (!r.ok) toast((await r.json()).error || "refused");
+  } catch (e) { toast("command failed"); }
+}
+function toast(msg) { const a = $("alarm"); a.textContent = msg.toUpperCase(); a.className = "warn"; setTimeout(() => { a.dataset.hold = ""; }, 2500); a.dataset.hold = "1"; }
+
+/* ---------- DOM panels ---------- */
+function row(parent, cls, label, value) {
+  const d = document.createElement("div"); d.className = "row " + cls;
+  const i = document.createElement("i"), s = document.createElement("span"), e = document.createElement("em");
+  s.textContent = label; e.textContent = value; d.append(i, s, e); parent.append(d);
+}
+
+function updateDom() {
+  const ok = S && S.ok;
+  $("offline").classList.toggle("on", !ok);
+  const conn = $("conn");
+  if (!ok) { conn.textContent = "OFFLINE"; conn.className = "chip off"; $("offmsg").textContent = (S && S.error) || ""; return; }
+  conn.textContent = S.demo ? "SIMULATION" : "LIVE"; conn.className = "chip " + (S.demo ? "demo" : "live");
+  const b = $("build");
+  if (S.demo) { b.textContent = "DEMO PROCESS"; b.className = "chip demo"; }
+  else if (S.sec.training) { b.textContent = "TRAINING BUILD · 0x" + S.sec.weak.toString(16).padStart(3, "0"); b.className = "chip train"; }
+  else { b.textContent = S.sec.secure ? "HARDENED BUILD" : "PLAIN BUILD"; b.className = "chip hard"; }
+  const u = S.uptime; $("up").textContent = "uptime " + Math.floor(u / 3600) + "h " + String(Math.floor(u / 60) % 60).padStart(2, "0") + "m " + String(u % 60).padStart(2, "0") + "s";
+  $("clock").textContent = new Date().toLocaleTimeString();
+  $("ctl").classList.toggle("on", !!S.control);
+  document.querySelectorAll(".pb").forEach(p => p.classList.toggle("click", !!S.control && (p.id === "b1" || p.id === "b3" || (p.id === "b2" && S.demo))));
+
+  const di = S.di, a = $("alarm");
+  if (!a.dataset.hold) {
+    if (di.overflow) { a.textContent = "INCIDENT · TANK OVERFLOW"; a.className = "on"; }
+    else if (di.pump_damage) { a.textContent = "INCIDENT · PUMP RAN DRY"; a.className = "on"; }
+    else if (di.estop) { a.textContent = "EMERGENCY STOP"; a.className = "on"; }
+    else if (di.tripped) { a.textContent = "PUMP TRIPPED · " + S.trip.toUpperCase(); a.className = "on"; }
+    else if (di.vib_alarm) { a.textContent = "VIBRATION ALARM"; a.className = "warn"; }
+    else if (di.override) { a.textContent = "INTERLOCKS BYPASSED"; a.className = "warn"; }
+    else a.className = "";
+  }
+  $("attack").classList.toggle("on", !!di.intrusion);
+
+  const L = $("locks"); L.textContent = "";
+  row(L, di.auto ? "g" : "a", "Control mode", di.auto ? "AUTO" : "MANUAL");
+  row(L, di.level_hh ? "a" : "", "LSHH-101 level high-high", di.level_hh ? "INLET HELD SHUT" : "normal");
+  row(L, di.level_ll ? "a" : "", "LSLL-101 level low-low", di.level_ll ? "PUMP INHIBITED" : "normal");
+  row(L, di.vib_alarm ? "r" : "", "VT-101 vibration", di.vib_alarm ? "ALARM" : "normal");
+  row(L, di.tripped ? "r" : "", "Pump trip", di.tripped ? S.trip.toUpperCase() : "none");
+  row(L, di.estop ? "r" : "", "Emergency stop", di.estop ? "LATCHED" : "released");
+  row(L, di.override ? "a" : "", "Interlock override", di.override ? "BYPASSED" : "off");
+
+  const sc = $("sec"); sc.textContent = "";
+  if (S.demo) row(sc, "", "Simulation", "no device");
+  else {
+    row(sc, S.sec.secure ? "g" : "a", "TrustZone (TF-M)", S.sec.secure ? "active" : "not present");
+    row(sc, S.sec.paired ? "g" : "a", "Control writes", S.sec.paired ? "authenticated" : "OPEN");
+    row(sc, "", "Identity", S.sec.identity ? S.sec.identity.slice(0, 16) : "—");
+  }
+  row(sc, S.sec.events ? "a" : "", "Security events", String(S.sec.events));
+  row(sc, di.intrusion ? "r" : "", "Last", S.sec.last || "—");
+  if (S.sec.training) row(sc, "a", "Weaknesses on", "0x" + S.sec.weak.toString(16).padStart(3, "0"));
+
+  const fs = $("fault"), fi = ["none", "imbalance", "misalignment", "bearing", "looseness", "stuck"].indexOf(S.fault);
+  if (document.activeElement !== fs && fi >= 0) fs.value = String(fi);
+  if (document.activeElement !== $("sev")) { $("sev").value = S.severity; $("sevv").textContent = S.severity; }
+  $("vsrc").textContent = S.emulated ? "emulated · " + S.fault : "real sensor";
+  $("score").textContent = S.score.toFixed(2) + " / " + S.threshold.toFixed(2);
+  $("vib").textContent = S.rms.toFixed(1) + " mg / " + S.domfreq.toFixed(1) + " Hz";
+  const span = Math.max(S.threshold * 2, 1);
+  $("scorebar").style.width = clamp(S.score / span * 100, 0, 100) + "%";
+  $("scoremark").style.left = clamp(S.threshold / span * 100, 0, 100) + "%";
+
+  // panel LEDs follow the firmware's rules
+  $("led1").classList.toggle("on", di.pump_running);
+  $("led2").classList.toggle("on", di.inlet_open);
+  $("b2").classList.toggle("down", di.estop);
+  $("b4").classList.toggle("down", di.key_switch);
+
+  // events: newest first; a local-panel event also presses the matching button on screen
+  const box = $("events");
+  const fresh = S.events.filter(e => !seen.has(e.seq));
+  for (const e of fresh) {
+    seen.add(e.seq);
+    const d = document.createElement("div");
+    const sec = e.code >= 32, inc = e.code === 19 || e.code === 17 || e.code === 22;
+    d.className = "ev " + (sec ? (e.code === 39 || e.code === 35 ? "ok" : "s") : inc ? "i" : "p") + (firstBatch ? "" : " new");
+    const t = document.createElement("time"), n = document.createElement("span"), x = document.createElement("span");
+    t.textContent = e.t + " s"; n.textContent = e.name; x.textContent = e.detail;
+    d.append(t, n, x); box.prepend(d);
+    if (!firstBatch) {
+      if (e.code === 16 && e.b === 1) flash.b1 = performance.now();
+      if (e.code === 18 && e.b === 1) flash.b3 = performance.now();
+    }
+  }
+  while (box.children.length > 60) box.lastChild.remove();
+  firstBatch = false;
+  $("evn").textContent = S.events.length ? "#" + S.events[S.events.length - 1].seq : "";
+
+  trend.push({level: S.level, pressure: S.pressure, score: S.score});
+  if (trend.length > 720) trend.shift();
+}
+
+document.querySelectorAll(".ctl button").forEach(b => b.onclick = () => send(b.dataset.c, +b.dataset.v));
+$("fault").onchange = e => send("fault", +e.target.value);
+$("sev").oninput = e => { $("sevv").textContent = e.target.value; };
+$("sev").onchange = e => send("severity", +e.target.value);
+$("b1").onclick = () => S && S.control && send("pump", S.di.pump_running ? 0 : 1);
+$("b3").onclick = () => S && S.control && send("reset", 1);
+$("b2").onclick = () => S && S.control && S.demo && send("estop", 1);
+
+/* ---------- canvas helpers ---------- */
+function fit(cv) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [g, w, h];
+}
+function trace(g, pts) { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); }
+function pipe(g, pts, wet, flow, t) {
+  g.lineJoin = "round"; g.lineCap = "butt"; g.setLineDash([]);
+  trace(g, pts); g.lineWidth = 24; g.strokeStyle = "#04070a"; g.stroke();
+  trace(g, pts); g.lineWidth = 20; g.strokeStyle = "#2a3644"; g.stroke();
+  trace(g, pts); g.lineWidth = 14; g.strokeStyle = "#465567"; g.stroke();
+  trace(g, pts); g.lineWidth = 9; g.strokeStyle = "#0a1118"; g.stroke();
+  if (wet) { trace(g, pts); g.lineWidth = 9; g.strokeStyle = flow > 0.05 ? "rgba(34,184,255,.85)" : "rgba(20,110,160,.75)"; g.stroke(); }
+  if (flow > 0.05) {
+    trace(g, pts); g.lineWidth = 3.5; g.setLineDash([9, 17]); g.lineDashOffset = -t * (40 + flow * 28);
+    g.strokeStyle = "rgba(210,246,255,.9)"; g.stroke(); g.setLineDash([]);
+  }
+}
+function flange(g, x, y, vertical) {
+  g.fillStyle = "#5a6b7e"; g.strokeStyle = "#04070a"; g.lineWidth = 1.5;
+  if (vertical) { g.fillRect(x - 15, y - 4, 30, 8); g.strokeRect(x - 15, y - 4, 30, 8); }
+  else { g.fillRect(x - 4, y - 15, 8, 30); g.strokeRect(x - 4, y - 15, 8, 30); }
+}
+function tag(g, x, y, name, value, color, align) {
+  g.font = "600 10px " + MONO; const w1 = g.measureText(name).width;
+  g.font = "700 14px " + MONO; const w2 = g.measureText(value).width;
+  const w = Math.max(w1, w2) + 18, h = 40, x0 = align === "r" ? x - w : align === "c" ? x - w / 2 : x;
+  g.fillStyle = "rgba(6,10,15,.88)"; g.strokeStyle = color; g.lineWidth = 1.2;
+  g.beginPath(); g.roundRect(x0, y, w, h, 6); g.fill(); g.stroke();
+  g.fillStyle = color; g.fillRect(x0, y + 6, 3, h - 12);
+  g.textAlign = "left"; g.textBaseline = "alphabetic";
+  g.font = "600 10px " + MONO; g.fillStyle = C.dim; g.fillText(name, x0 + 10, y + 15);
+  g.font = "700 14px " + MONO; g.fillStyle = color; g.fillText(value, x0 + 10, y + 32);
+}
+function stamp(g, x, y, text, t) {
+  g.save(); g.translate(x, y); g.rotate(-0.09);
+  g.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6);
+  g.font = "800 26px " + MONO; g.textAlign = "center"; g.textBaseline = "middle";
+  const w = g.measureText(text).width + 30;
+  g.strokeStyle = C.red; g.lineWidth = 3; g.fillStyle = "rgba(40,6,6,.85)";
+  g.beginPath(); g.roundRect(-w / 2, -24, w, 48, 6); g.fill(); g.stroke();
+  g.fillStyle = C.red; g.fillText(text, 0, 1); g.restore();
+}
+
+/* ---------- the process scene (drawn in a 1000 x 600 space) ---------- */
+const TANK = {x: 300, y: 150, w: 220, h: 320};
+const PUMP = {x: 700, y: 440, r: 46};
+let last = performance.now();
+
+function drawScene(now) {
+  const dt = Math.min((now - last) / 1000, 0.1), t = now / 1000; last = now;
+  const [g, w, h] = fit($("cv"));
+  g.clearRect(0, 0, w, h);
+  const s = Math.min(w / 1000, h / 600);
+  g.save(); g.translate((w - 1000 * s) / 2, (h - 600 * s) / 2); g.scale(s, s);
+
+  const ok = S && S.ok, di = ok ? S.di : {};
+  if (ok) {
+    const k = Math.min(1, dt * 5);
+    V.level += (S.level - V.level) * k; V.rpm += (S.rpm - V.rpm) * Math.min(1, dt * 2.5);
+    V.pressure += (S.pressure - V.pressure) * k; V.inflow += (S.inflow - V.inflow) * k; V.outflow += (S.outflow - V.outflow) * k;
+    V.valve += ((di.inlet_open ? 1 : 0) - V.valve) * Math.min(1, dt * 4); V.rms += (S.rms - V.rms) * k;
+    V.puddle += ((di.overflow ? 1 : 0) - V.puddle) * Math.min(1, dt * 0.6);
+  }
+  V.angle += V.rpm / 60 * Math.PI * 2 * dt * 0.12;      // slowed so the eye can follow it
+
+  // floor and backdrop
+  g.fillStyle = "rgba(53,200,255,.035)";
+  for (let x = 0; x <= 1000; x += 50) g.fillRect(x, 20, 1, 510);
+  for (let y = 30; y <= 530; y += 50) g.fillRect(0, y, 1000, 1);
+  const fl = g.createLinearGradient(0, 530, 0, 600); fl.addColorStop(0, "#1a2531"); fl.addColorStop(1, "#080c11");
+  g.fillStyle = fl; g.fillRect(0, 530, 1000, 70);
+  g.fillStyle = "#2c3a4a"; g.fillRect(0, 528, 1000, 3);
+
+  // overflow puddle
+  if (V.puddle > 0.02) {
+    g.fillStyle = "rgba(34,184,255," + (0.35 * V.puddle) + ")";
+    g.beginPath(); g.ellipse(410, 548, 190 * V.puddle + 30, 12 * V.puddle + 3, 0, 0, 7); g.fill();
+  }
+
+  // tank legs
+  g.fillStyle = "#26323f"; g.fillRect(TANK.x + 14, TANK.y + TANK.h, 14, 60); g.fillRect(TANK.x + TANK.w - 28, TANK.y + TANK.h, 14, 60);
+
+  // pipes
+  const inflow = V.inflow, outflow = V.outflow;
+  pipe(g, [[-10, 95], [170, 95]], true, inflow, t);
+  pipe(g, [[170, 95], [410, 95], [410, 152]], inflow > 0.05, inflow, t);
+  pipe(g, [[TANK.x + TANK.w - 2, 440], [PUMP.x - PUMP.r + 4, 440]], V.level > 1, outflow, t);
+  pipe(g, [[PUMP.x, PUMP.y - PUMP.r + 4], [PUMP.x, 210], [1010, 210]], outflow > 0.05 || V.rpm > 50, outflow, t);
+  pipe(g, [[850, 210], [850, 172]], false, 0, t);
+  flange(g, 60, 95); flange(g, 300, 95); flange(g, 410, 132, true); flange(g, 600, 440); flange(g, 700, 300, true); flange(g, 940, 210);
+  g.font = "700 11px " + MONO; g.fillStyle = C.dim; g.textAlign = "left"; g.fillText("SUPPLY ▶", 6, 72);
+  g.textAlign = "right"; g.fillText("DISCHARGE ▶", 994, 188);
+
+  // inlet valve LV-101 (bowtie + actuator); the stem turns as it opens
+  g.save(); g.translate(170, 95);
+  const vc = V.valve > 0.5 ? C.green : (di.level_hh && !di.override ? C.amber : "#8493a5");
+  g.fillStyle = "#0a1118"; g.strokeStyle = vc; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(-24, -17); g.lineTo(0, 0); g.lineTo(-24, 17); g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(24, -17); g.lineTo(0, 0); g.lineTo(24, 17); g.closePath(); g.fill(); g.stroke();
+  if (V.valve > 0.05) { g.globalAlpha = V.valve; g.fillStyle = vc; g.beginPath(); g.moveTo(-24, -17); g.lineTo(0, 0); g.lineTo(-24, 17); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(24, -17); g.lineTo(0, 0); g.lineTo(24, 17); g.closePath(); g.fill(); g.globalAlpha = 1; }
+  g.strokeStyle = "#8493a5"; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -28); g.stroke();
+  g.fillStyle = "#1b2531"; g.strokeStyle = vc; g.lineWidth = 2; g.beginPath(); g.arc(0, -38, 13, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  tag(g, 170, 122, "LV-101 INLET", V.valve > 0.5 ? "OPEN" : (di.level_hh && !di.override ? "HELD SHUT" : "CLOSED"), vc, "c");
+  tag(g, 235, 30, "FT-100 INFLOW", inflow.toFixed(1) + " %/s", C.cyan);
+
+  // ---- tank TK-101 ----
+  const T = TANK, ly = T.y + T.h - T.h * clamp(V.level, 0, 100) / 100;
+  g.save();
+  g.beginPath(); g.roundRect(T.x, T.y, T.w, T.h, 14); g.clip();
+  const gb = g.createLinearGradient(T.x, 0, T.x + T.w, 0);
+  gb.addColorStop(0, "#0b141d"); gb.addColorStop(.5, "#111d2a"); gb.addColorStop(1, "#0a121a");
+  g.fillStyle = gb; g.fillRect(T.x, T.y, T.w, T.h);
+  // falling inlet stream
+  if (inflow > 0.05) {
+    const sw = 5 + inflow * 2.2;
+    const gs = g.createLinearGradient(0, T.y, 0, ly); gs.addColorStop(0, "rgba(160,232,255,.95)"); gs.addColorStop(1, "rgba(34,184,255,.7)");
+    g.fillStyle = gs; g.beginPath();
+    g.moveTo(410 - sw / 2, T.y); g.lineTo(410 + sw / 2, T.y);
+    g.lineTo(410 + sw / 2 + Math.sin(t * 9) * 1.5, ly + 4); g.lineTo(410 - sw / 2 + Math.sin(t * 7) * 1.5, ly + 4); g.closePath(); g.fill();
+    if (Math.random() < 0.7) parts.push({x: 410 + (Math.random() - .5) * 14, y: ly, vx: (Math.random() - .5) * 60, vy: -30 - Math.random() * 50, life: 0, max: .5, kind: "splash", r: 2});
+    if (Math.random() < 0.5) parts.push({x: 410 + (Math.random() - .5) * 26, y: ly + 10 + Math.random() * 30, vx: (Math.random() - .5) * 8, vy: -18 - Math.random() * 14, life: 0, max: 1.6, kind: "bubble", r: 1.5 + Math.random() * 2.5});
+  }
+  // liquid with a moving surface
+  const amp = 1.2 + inflow * 1.3 + (di.pump_running ? .8 : 0);
+  g.beginPath(); g.moveTo(T.x, T.y + T.h);
+  for (let x = T.x; x <= T.x + T.w; x += 5) g.lineTo(x, ly + Math.sin(x * .05 + t * 2.1) * amp + Math.sin(x * .11 - t * 3.3) * amp * .5);
+  g.lineTo(T.x + T.w, T.y + T.h); g.closePath();
+  const gl = g.createLinearGradient(0, ly, 0, T.y + T.h); gl.addColorStop(0, "rgba(52,200,255,.92)"); gl.addColorStop(.25, "rgba(22,140,220,.9)"); gl.addColorStop(1, "rgba(8,60,120,.95)");
+  g.fillStyle = gl; g.fill();
+  g.strokeStyle = "rgba(210,246,255,.85)"; g.lineWidth = 1.6; g.beginPath();
+  for (let x = T.x; x <= T.x + T.w; x += 5) { const y = ly + Math.sin(x * .05 + t * 2.1) * amp + Math.sin(x * .11 - t * 3.3) * amp * .5; x === T.x ? g.moveTo(x, y) : g.lineTo(x, y); }
+  g.stroke();
+  // suction swirl bubbles near the outlet
+  if (outflow > 0.05 && V.level > 4 && Math.random() < 0.4) parts.push({x: T.x + T.w - 20 - Math.random() * 40, y: 440 + (Math.random() - .5) * 18, vx: 30 + Math.random() * 30, vy: (Math.random() - .5) * 6, life: 0, max: .7, kind: "bubble", r: 1.5 + Math.random() * 1.5});
+  // bubbles live inside the clip
+  for (const p of parts) if (p.kind === "bubble" || p.kind === "splash") {
+    const a = 1 - p.life / p.max;
+    if (p.kind === "bubble" && p.y < ly + 2) { p.life = p.max; continue; }
+    g.globalAlpha = a * .8; g.strokeStyle = "#d6f4ff"; g.fillStyle = "rgba(214,244,255,.25)"; g.lineWidth = 1;
+    g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); p.kind === "splash" ? g.fill() : g.stroke();
+  }
+  g.globalAlpha = 1;
+  // glass highlights
+  const gh = g.createLinearGradient(T.x, 0, T.x + T.w, 0);
+  gh.addColorStop(0, "rgba(255,255,255,.14)"); gh.addColorStop(.12, "rgba(255,255,255,.03)"); gh.addColorStop(.8, "rgba(255,255,255,0)"); gh.addColorStop(1, "rgba(255,255,255,.09)");
+  g.fillStyle = gh; g.fillRect(T.x, T.y, T.w, T.h);
+  g.restore();
+  g.strokeStyle = "#5d6f83"; g.lineWidth = 4; g.beginPath(); g.roundRect(T.x, T.y, T.w, T.h, 14); g.stroke();
+  g.strokeStyle = "#04070a"; g.lineWidth = 1.5; g.beginPath(); g.roundRect(T.x - 3, T.y - 3, T.w + 6, T.h + 6, 16); g.stroke();
+  // level scale and setpoints
+  g.font = "600 9.5px " + MONO; g.textBaseline = "middle";
+  for (let p = 0; p <= 100; p += 10) {
+    const y = T.y + T.h - T.h * p / 100; g.fillStyle = "#56687c"; g.fillRect(T.x - 12, y, p % 50 ? 6 : 10, 1.5);
+    if (p % 20 === 0) { g.textAlign = "right"; g.fillStyle = C.dim; g.fillText(p, T.x - 16, y); }
+  }
+  if (ok) {
+    const marks = [[S.sp.hh, "HH", C.red, di.level_hh], [S.sp.start, "START", C.green, false], [S.sp.stop, "STOP", C.green, false], [S.sp.ll, "LL", C.red, di.level_ll]];
+    for (const [p, name, col, active] of marks) {
+      const y = T.y + T.h - T.h * p / 100;
+      g.strokeStyle = col; g.globalAlpha = active ? 1 : .55; g.lineWidth = active ? 2 : 1; g.setLineDash([5, 4]);
+      g.beginPath(); g.moveTo(T.x + 4, y); g.lineTo(T.x + T.w - 4, y); g.stroke(); g.setLineDash([]);
+      g.fillStyle = col; g.beginPath(); g.moveTo(T.x + T.w + 4, y); g.lineTo(T.x + T.w + 12, y - 5); g.lineTo(T.x + T.w + 12, y + 5); g.closePath(); g.fill();
+      g.textAlign = "left"; g.font = (active ? "800 " : "600 ") + "9.5px " + MONO; g.fillText(name + " " + p + "%", T.x + T.w + 15, y - (p < 16 ? 12 : 0));
+      g.globalAlpha = 1;
+    }
+  }
+  g.textBaseline = "alphabetic";
+  g.font = "700 12px " + MONO; g.fillStyle = C.dim; g.textAlign = "center"; g.fillText("TK-101", T.x + T.w / 2, T.y + T.h + 22);
+  tag(g, T.x - 46, T.y + 54, "LT-101 LEVEL", V.level.toFixed(1) + " %", di.level_hh || di.level_ll ? C.amber : C.cyan, "r");
+
+  // overflow: water sheets down both sides
+  if (di.overflow || (ok && S.level >= 99.9 && S.inflow > 0)) {
+    for (let i = 0; i < 3; i++) { const side = Math.random() < .5 ? T.x - 2 : T.x + T.w + 2;
+      parts.push({x: side, y: T.y + 2, vx: (side < T.x + 10 ? -1 : 1) * (8 + Math.random() * 22), vy: 20 + Math.random() * 40, life: 0, max: 1.5, kind: "drip", r: 2 + Math.random() * 2}); }
+  }
+
+  // ---- pump P-101 and motor ----
+  const P = PUMP, running = V.rpm > 30, dmg = !!di.pump_damage;
+  const shake = running ? Math.min(3.2, V.rms * 0.09) : 0;
+  const ox = (Math.random() - .5) * shake, oy = (Math.random() - .5) * shake;
+  g.fillStyle = "#1b2531"; g.fillRect(630, 494, 270, 12); g.fillStyle = "#26323f"; g.fillRect(646, 506, 16, 24); g.fillRect(868, 506, 16, 24);
+  g.save(); g.translate(ox, oy);
+  // motor
+  const gm = g.createLinearGradient(0, 400, 0, 480); gm.addColorStop(0, "#4a5a6c"); gm.addColorStop(.5, "#2c3948"); gm.addColorStop(1, "#18212b");
+  g.fillStyle = gm; g.strokeStyle = "#04070a"; g.lineWidth = 2; g.beginPath(); g.roundRect(766, 402, 118, 78, 10); g.fill(); g.stroke();
+  g.strokeStyle = "rgba(0,0,0,.45)"; g.lineWidth = 2; for (let x = 780; x < 876; x += 10) { g.beginPath(); g.moveTo(x, 408); g.lineTo(x, 474); g.stroke(); }
+  g.fillStyle = "#5a6b7e"; g.fillRect(744, 430, 24, 20); g.fillStyle = "#1b2531"; g.fillRect(820, 480, 14, 14); g.fillRect(690, 484, 20, 10);
+  // volute
+  const pc = dmg ? "#5c2a1a" : di.tripped ? C.red : running ? C.green : "#8493a5";
+  if (di.tripped || dmg) { g.strokeStyle = "rgba(255,77,77," + (.35 + .35 * Math.sin(t * 7)) + ")"; g.lineWidth = 10; g.beginPath(); g.arc(P.x, P.y, P.r + 14, 0, 7); g.stroke(); }
+  if (running) { g.shadowColor = C.green; g.shadowBlur = 18; }
+  const gv = g.createRadialGradient(P.x - 14, P.y - 16, 4, P.x, P.y, P.r); gv.addColorStop(0, "#56687c"); gv.addColorStop(1, dmg ? "#1c0f0a" : "#1a242f");
+  g.fillStyle = gv; g.strokeStyle = pc; g.lineWidth = 4; g.beginPath(); g.arc(P.x, P.y, P.r, 0, 7); g.fill(); g.stroke(); g.shadowBlur = 0;
+  g.fillStyle = "#070b10"; g.beginPath(); g.arc(P.x, P.y, P.r - 9, 0, 7); g.fill();
+  // impeller
+  g.save(); g.translate(P.x, P.y); g.rotate(V.angle);
+  for (let i = 0; i < 6; i++) {
+    g.rotate(Math.PI / 3); g.strokeStyle = pc; g.lineWidth = 5; g.lineCap = "round";
+    g.beginPath(); g.moveTo(6, 0); g.quadraticCurveTo(20, -14, 33, -6); g.stroke();
+  }
+  g.lineCap = "butt"; g.fillStyle = pc; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.fillStyle = "#070b10"; g.beginPath(); g.arc(0, 0, 3, 0, 7); g.fill();
+  g.restore();
+  // vibration sensor on the motor
+  g.fillStyle = "#0a1118"; g.strokeStyle = di.vib_alarm ? C.red : C.cyan; g.lineWidth = 1.5; g.fillRect(816, 388, 18, 14); g.strokeRect(816, 388, 18, 14);
+  const rings = clamp(Math.ceil(V.rms / 6), running ? 1 : 0, 4);
+  for (let i = 1; i <= rings; i++) { g.globalAlpha = (1 - i / 5) * (.5 + .5 * Math.sin(t * 10 - i)); g.beginPath(); g.arc(825, 388, 6 + i * 7, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+  g.globalAlpha = 1; g.restore();
+  if (dmg && Math.random() < .6) parts.push({x: P.x + (Math.random() - .5) * 40, y: P.y - 30, vx: (Math.random() - .5) * 14, vy: -26 - Math.random() * 22, life: 0, max: 2.4, kind: "smoke", r: 6 + Math.random() * 8});
+  if ((di.tripped && S.trip === "vibration" || dmg) && Math.random() < .12) for (let i = 0; i < 5; i++) parts.push({x: P.x + 40, y: P.y, vx: (Math.random() - .3) * 160, vy: -Math.random() * 140, life: 0, max: .45, kind: "spark", r: 1.5});
+  const pstate = dmg ? "DAMAGED" : di.estop ? "E-STOP" : di.tripped ? "TRIPPED" : running ? Math.round(V.rpm) + " rpm" : di.level_ll && !di.override ? "INHIBITED" : "STOPPED";
+  tag(g, P.x, 540, "P-101 PUMP", pstate, pc === "#5c2a1a" ? C.red : pc, "c");
+  tag(g, 872, 348, "VT-101 VIBRATION", V.rms.toFixed(1) + " mg", di.vib_alarm ? C.red : C.cyan);
+  tag(g, 716, 232, "FT-103 OUTFLOW", outflow.toFixed(1) + " %/s", C.cyan);
+
+  // ---- pressure gauge PT-102 ----
+  const G = {x: 850, y: 122, r: 46}, a0 = Math.PI * .75, a1 = Math.PI * 2.25, frac = clamp(V.pressure / 400, 0, 1);
+  const gg = g.createRadialGradient(G.x - 12, G.y - 14, 4, G.x, G.y, G.r); gg.addColorStop(0, "#1c2936"); gg.addColorStop(1, "#070b10");
+  g.fillStyle = gg; g.strokeStyle = "#5d6f83"; g.lineWidth = 4; g.beginPath(); g.arc(G.x, G.y, G.r, 0, 7); g.fill(); g.stroke();
+  g.lineWidth = 5; g.strokeStyle = "#1f2c3a"; g.beginPath(); g.arc(G.x, G.y, G.r - 10, a0, a1); g.stroke();
+  g.strokeStyle = frac > .85 ? C.red : C.cyan; g.shadowColor = g.strokeStyle; g.shadowBlur = 8; g.beginPath(); g.arc(G.x, G.y, G.r - 10, a0, a0 + (a1 - a0) * frac); g.stroke(); g.shadowBlur = 0;
+  for (let i = 0; i <= 8; i++) { const a = a0 + (a1 - a0) * i / 8; g.strokeStyle = "#7388a0"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(G.x + Math.cos(a) * (G.r - 18), G.y + Math.sin(a) * (G.r - 18)); g.lineTo(G.x + Math.cos(a) * (G.r - 24), G.y + Math.sin(a) * (G.r - 24)); g.stroke(); }
+  const na = a0 + (a1 - a0) * frac + (running ? Math.sin(t * 23) * .012 : 0);
+  g.strokeStyle = "#fff"; g.lineWidth = 2.5; g.lineCap = "round"; g.beginPath(); g.moveTo(G.x - Math.cos(na) * 8, G.y - Math.sin(na) * 8); g.lineTo(G.x + Math.cos(na) * (G.r - 16), G.y + Math.sin(na) * (G.r - 16)); g.stroke(); g.lineCap = "butt";
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(G.x, G.y, 4, 0, 7); g.fill();
+  g.font = "600 8.5px " + MONO; g.fillStyle = C.dim; g.textAlign = "center"; g.fillText("kPa", G.x, G.y + 26);
+  tag(g, 906, 100, "PT-102 PRESSURE", V.pressure.toFixed(0) + " kPa", C.cyan);
+
+  // ---- particles outside the tank ----
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life += dt; if (p.life >= p.max) { parts.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; const a = 1 - p.life / p.max;
+    if (p.kind === "splash") p.vy += 260 * dt;
+    else if (p.kind === "drip") { p.vy += 420 * dt; if (p.y > 546) { p.life = p.max; continue; }
+      g.fillStyle = "rgba(90,205,255," + (.85 * a + .15) + ")"; g.beginPath(); g.ellipse(p.x, p.y, p.r * .7, p.r * 1.5, 0, 0, 7); g.fill(); }
+    else if (p.kind === "smoke") { p.r += 14 * dt; g.fillStyle = "rgba(120,125,135," + (.32 * a) + ")"; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }
+    else if (p.kind === "spark") { p.vy += 380 * dt; g.strokeStyle = "rgba(255,214,90," + a + ")"; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * .03, p.y - p.vy * .03); g.stroke(); }
+  }
+  if (parts.length > 500) parts.splice(0, parts.length - 500);
+
+  // ---- incident stamps and overlays ----
+  if (di.overflow) stamp(g, 410, 300, "TANK OVERFLOW", t);
+  if (dmg) stamp(g, 760, 330, "PUMP RAN DRY", t);
+  if (di.estop) {
+    g.save(); g.translate(600, 350); g.fillStyle = "#ffcf33"; g.beginPath(); g.arc(0, 0, 30, 0, 7); g.fill();
+    g.fillStyle = C.red; g.shadowColor = C.red; g.shadowBlur = 16 + 8 * Math.sin(t * 6); g.beginPath(); g.arc(0, 0, 21, 0, 7); g.fill(); g.shadowBlur = 0;
+    g.font = "800 8px " + MONO; g.fillStyle = "#fff"; g.textAlign = "center"; g.fillText("E-STOP", 0, 3); g.restore();
+  }
+  if (di.override) {
+    g.save(); g.globalAlpha = .9; g.translate(500, 572);
+    g.fillStyle = "#1a1200"; g.strokeStyle = C.amber; g.lineWidth = 2; g.beginPath(); g.roundRect(-150, -14, 300, 28, 5); g.fill(); g.stroke();
+    g.font = "800 12px " + MONO; g.fillStyle = C.amber; g.textAlign = "center"; g.fillText("⚠ INTERLOCKS BYPASSED ⚠", 0, 4); g.restore();
+  }
+  g.restore();
+}
+
+/* ---------- small charts ---------- */
+function drawSpectrum() {
+  const [g, w, h] = fit($("spec")); g.clearRect(0, 0, w, h);
+  if (!S || !S.ok) return;
+  const sp = S.spectrum, n = sp.length, peak = Math.max(4, ...sp), bw = w / n;
+  for (let i = 0; i < n; i++) {
+    const v = sp[i] / peak, bh = Math.max(1, v * (h - 12));
+    g.fillStyle = v > .6 ? C.amber : C.cyan; g.globalAlpha = .35 + v * .65; g.fillRect(i * bw, h - 10 - bh, Math.max(1, bw - .6), bh);
+  }
+  g.globalAlpha = 1; g.font = "9px " + MONO; g.fillStyle = C.dim; g.textBaseline = "bottom";
+  g.textAlign = "left"; g.fillText("0", 0, h); g.textAlign = "center"; g.fillText("104 Hz", w / 2, h); g.textAlign = "right"; g.fillText("208", w, h);
+}
+function drawTrend() {
+  const [g, w, h] = fit($("trend")); g.clearRect(0, 0, w, h);
+  g.strokeStyle = "#1a2632"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const y = 4 + (h - 8) * i / 4; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  if (trend.length < 2) return;
+  const thr = (S && S.ok ? S.threshold : 4) * 2;
+  const series = [["level", 100, C.cyan, "level %"], ["pressure", 400, C.amber, "pressure kPa"], ["score", thr, "#ff6ad5", "score"]];
+  let lx = 8;
+  for (const [key, max, col, name] of series) {
+    g.strokeStyle = col; g.lineWidth = 1.8; g.beginPath();
+    trend.forEach((p, i) => { const x = w - (trend.length - 1 - i) * (w / 720), y = h - 4 - clamp(p[key] / max, 0, 1) * (h - 8); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    g.font = "10px " + MONO; g.fillStyle = col; g.textAlign = "left"; g.textBaseline = "top"; g.fillText("■ " + name, lx, 6); lx += g.measureText("■ " + name).width + 14;
+  }
+}
+
+function frame(now) {
+  drawScene(now);
+  // LED3 and LED4 blink the way the firmware drives them
+  if (S && S.ok) {
+    const di = S.di, warn = di.tripped || di.vib_alarm || di.overflow || di.pump_damage, t = now / 1000;
+    $("led3").classList.toggle("on", di.intrusion ? Math.floor(t * 10) % 2 === 0 : warn && Math.floor(t * 3.3) % 2 === 0);
+    $("led4").classList.toggle("on", S.sec.training ? [0, 2].includes(Math.floor(t * 10) % 10) : Math.floor(t) % 2 === 0);
+    $("b1").classList.toggle("down", now - flash.b1 < 600);
+    $("b3").classList.toggle("down", now - flash.b3 < 600);
+  }
+  requestAnimationFrame(frame);
+}
+setInterval(() => { drawSpectrum(); drawTrend(); }, 250);
+poll();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

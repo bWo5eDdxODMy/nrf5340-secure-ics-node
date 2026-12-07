@@ -12,6 +12,8 @@ time. Everything uses open-source tooling.
 
 ![The nRF5340 DK and the I/O the ICS node uses](docs/nrf5340-io-map.png)
 
+![The operator screen, live from the board](docs/hmi.jpg)
+
 ## What it is
 
 The platform is a realistic industrial field device you can attack and defend on
@@ -153,6 +155,22 @@ tools/icsnode.py log                            # the event log in external flas
 tools/icsnode.py forensics case.json            # verified log dump with a tamper check
 tools/icsnode.py registers                      # the Modbus map (regs, coils, discrete inputs)
 ```
+
+### Operator screen
+
+`tools/hmi.py` serves a SCADA-style view of the pump station on localhost: the
+tank, valve, pump, pressure and vibration animate from live Modbus data, the
+board's LEDs and buttons are mirrored on screen, and trips, incidents and
+security events show as they happen.
+
+```sh
+tools/hmi.py             # view-only, then open http://127.0.0.1:8040/
+tools/hmi.py --control   # adds operator controls (authenticated on a paired device)
+tools/hmi.py --demo      # no board: a built-in simulation of the same process
+```
+
+It is stock Python, listens on 127.0.0.1 only, and holds the serial port while
+it runs, so stop it before using `icsnode.py` on the same port.
 
 `tools/ble_alert_listen.py` receives and decodes the alert beacons, flagging each
 as authentic, forged or replayed (needs `bleak`).
