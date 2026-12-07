@@ -1,6 +1,7 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/reboot.h>
 
 #include "acq.h"
 #include "detect.h"
@@ -27,6 +28,7 @@ static float bx[WINDOW_LEN], by[WINDOW_LEN], bz[WINDOW_LEN];
 static struct features ft;
 static bool sensor_ok;
 static uint32_t dropped;
+static volatile bool collecting;
 
 __weak void alert_update(bool alarm, float score, const struct features *f) { }
 __weak void evlog_event(enum node_event ev, float score, const struct features *f) { }
@@ -45,7 +47,7 @@ static void imu_ready(const struct device *dev, const struct sensor_trigger *tri
 	for (int i = 0; i < 3; i++) {
 		s.v[i] = sensor_value_to_float(&val[i]) * MG_PER_MS2;
 	}
-	if (k_msgq_put(&sample_q, &s, K_NO_WAIT) != 0) {
+	if (collecting && k_msgq_put(&sample_q, &s, K_NO_WAIT) != 0) {
 		dropped++;
 	}
 }
@@ -88,8 +90,10 @@ static float acquire_real(void)
 	int64_t t0 = 0, t1 = 0;
 
 	k_msgq_purge(&sample_q);
+	collecting = true;
 	for (int i = 0; i < WINDOW_LEN; i++) {
 		if (k_msgq_get(&sample_q, &s, K_MSEC(200)) != 0) {
+			collecting = false;
 			return 0.0f;
 		}
 		t1 = k_uptime_ticks();
@@ -100,6 +104,8 @@ static float acquire_real(void)
 		by[i] = s.v[1];
 		bz[i] = s.v[2];
 	}
+
+	collecting = false;
 
 	float secs = (float)(t1 - t0) / CONFIG_SYS_CLOCK_TICKS_PER_SEC;
 	float fs = secs > 0.0f ? (WINDOW_LEN - 1) / secs : 0.0f;
@@ -162,6 +168,11 @@ static void acq_loop(void *a, void *b, void *c)
 			break;
 		case CMD_CLEAR_LOG:
 			evlog_clear();
+			break;
+		case CMD_REBOOT:
+			LOG_WRN("reboot requested");
+			k_sleep(K_MSEC(100));
+			sys_reboot(SYS_REBOOT_COLD);
 			break;
 		default:
 			break;

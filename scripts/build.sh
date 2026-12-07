@@ -1,6 +1,12 @@
 #!/bin/zsh
-# Build the application-core firmware (and, with "net", the network-core BLE controller).
-# usage: build.sh [app|net|all] [extra west build args]
+# Build firmware.
+# usage: build.sh [secure|app|net|all] [extra west build args]
+#   secure  application as a non-secure image on top of TF-M, with a signed boot chain
+#           and the security features (the recommended build)
+#   app     plain application build without TrustZone (no security features)
+#   net     network-core BLE controller
+#   all     secure + net
+# NOTE: the secure build still signs its images with TF-M's public sample keys (see README).
 set -e
 repo=${0:A:h:h}
 ws=${ZEPHYR_WORKSPACE:-$HOME/Projects/zephyr-workspace}
@@ -8,7 +14,10 @@ what=${1:-app}
 [[ $# -gt 0 ]] && shift
 source $ws/.venv/bin/activate
 cd $ws
-if [[ $what == app || $what == all ]]; then
+if [[ $what == secure || $what == all ]]; then
+  west build -b nrf5340dk/nrf5340/cpuapp/ns -d $repo/build/ics_node_ns $repo/firmware/ics_node "$@"
+fi
+if [[ $what == app ]]; then
   west build -b nrf5340dk/nrf5340/cpuapp -d $repo/build/ics_node $repo/firmware/ics_node "$@"
 fi
 if [[ $what == net || $what == all ]]; then

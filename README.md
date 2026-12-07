@@ -1,7 +1,10 @@
-# nrf5340-bringup
+# nrf5340-secure-ics-node
 
-An emulated industrial field device on an nRF5340 DK, plus the bring-up tools
-used to get there. Everything is built with open-source tools.
+A secure IoT industrial-control field device, emulated on an nRF5340 DK: a
+vibration condition-monitoring node with on-device anomaly detection, Modbus
+RTU, BLE alerts and flash logging, running on Arm TrustZone (TF-M) with
+authenticated control and signed telemetry. Built entirely with open-source
+tools. The bring-up scripts used to get there are included.
 
 Hardware on the bench:
 
@@ -25,6 +28,7 @@ vibration condition-monitoring node of the kind found on motors and pumps:
 | Modbus RTU server | `src/modbus_srv.c` | unit 1, 115200 8N1; live values, waveform, spectrum, log, and control registers |
 | BLE alert | `src/alert_ble.c` | radio silent until an alarm, then a beacon carrying score and vibration figures |
 | Event log | `src/evlog.c` | events and the baseline in the external QSPI flash; survives reboots |
+| Security | `src/sec.c` | TF-M-held keys: device identity, signed reports, pairing, authenticated writes and alerts |
 
 The network core runs Zephyr's open-source BLE controller
 (`samples/bluetooth/hci_ipc` with `firmware/netcore/hci_ipc.conf`).
@@ -32,15 +36,58 @@ The network core runs Zephyr's open-source BLE controller
 ### Build and flash
 
 ```sh
-scripts/build.sh all        # app core + network core
-scripts/flash.sh app        # application core only (the usual case)
+scripts/build.sh all        # secure application (TF-M) + network core
+scripts/flash.sh secure     # bootloader + TF-M + application (the usual case)
 ```
+
+`build.sh app` / `flash.sh app` give a plain build without TrustZone and
+without the security features.
 
 First-time setup of a locked or blank chip: the network core can only be
 unlocked while the application core is running and powering it, and unlocking
-erases both cores. So: `flash.sh app`, then
+erases both cores. So: `flash.sh secure`, then
 `probe-rs download --chip nRF5340_xxAA --allow-erase-all --binary-format hex build/hci_ipc/zephyr/zephyr.hex`,
-then `flash.sh app` again.
+then `flash.sh secure` again.
+
+### Security model
+
+The application runs in the non-secure world; keys live in TF-M's secure world
+and are used through the PSA Crypto API, so application code never sees them.
+
+| Threat | Defence |
+|---|---|
+| Tampered firmware | MCUboot verifies signed TF-M and application images at boot |
+| Fake device or altered readings | `attest`: the device signs a fresh report (your nonce + live values) with its identity key (ECDSA P-256) |
+| Anyone on the Modbus line changing settings | after `pair`, control writes need an HMAC-SHA256 tag and a rising counter; plain writes get a Modbus exception |
+| Replayed commands or alerts | counters: per-write counter stored in TF-M, per-boot epoch in BLE alerts |
+| Spoofed BLE alerts | paired alerts carry a counter and a truncated HMAC tag, checked by `ble_alert_listen.py` |
+| Hijacking the pairing | the pairing key is signed by the identity key; re-pairing needs an authenticated `unpair` first |
+
+```sh
+PY=~/Projects/zephyr-workspace/.venv/bin/python     # has the `cryptography` package
+$PY tools/icsnode.py sec       # identity fingerprint, paired or not
+$PY tools/icsnode.py pair      # once: pins the identity, derives the shared key (ECDH + HKDF)
+$PY tools/icsnode.py attest    # signed, verified report
+tools/icsnode.py reboot        # authenticated like every other control write
+```
+
+The operator's copy of the shared key and the pinned device identity are in
+`~/.icsnode/device.json` (mode 600). **Back that file up.** If it is lost the
+control registers stay locked; recovery is a full chip erase
+(`scripts/flash.sh unlock`), which also wipes the device's keys, followed by
+the first-time setup above and a new `pair`.
+
+Known gaps, in order of importance:
+
+- Boot images are signed with TF-M's public sample keys, so the boot chain is
+  verified but not trustworthy. Using our own keys needs TF-M's provisioning
+  flow (the key hash is written to one-time memory on first boot) and a chip erase.
+- The debug port is open (needed on the bench). A fielded device would lock it.
+- Modbus traffic is authenticated where it matters but not encrypted; readings
+  are public on the wire.
+- First pairing is trust-on-first-use over the wired link.
+- TF-M isolation level 1; no PSA attestation token, no firmware update path.
+- This is not PSA Certified: that is a lab certification of a product, not software.
 
 ### Use it from the Mac
 
@@ -94,8 +141,8 @@ scripts/uart_sniff.sh -t 15 -s help
 ## Toolchain (all open source)
 
 - Zephyr 4.5.0 workspace in `~/Projects/zephyr-workspace` (west, trimmed to
-  cmsis, hal_nordic, hal_st, mbedtls, tf-psa-crypto, open-amp, libmetal,
-  segger), Python deps in its `.venv`
+  cmsis, hal_nordic, hal_st, mbedtls, tf-psa-crypto, tf-psa-crypto-drivers,
+  trusted-firmware-m, mcuboot, zcbor, open-amp, libmetal, segger), Python deps in its `.venv`
 - Zephyr SDK 1.0.1 Arm toolchain in `~/zephyr-sdk-1.0.1`
 - probe-rs for flashing and debug through the onboard J-Link
 
@@ -105,5 +152,8 @@ scripts/uart_sniff.sh -t 15 -s help
   which silenced the console. Keep FTDI outputs off nRF output pins.
 - probe-rs reports the network core as "locked" whenever the application core
   is not powering it; that alone does not mean it is protected.
+- Under TF-M, `probe-rs reset` silently does nothing and `scripts/swd_status.sh`
+  stalls the firmware (it reads secure peripherals). Use `tools/icsnode.py reboot`.
+- The J-Link USB link drops occasionally; `flash.sh` retries.
 - probe-rs's GDB server writes memory byte by byte, which peripheral registers
   reject; `scripts/swd_i2c.py` works around it with a small routine in RAM.

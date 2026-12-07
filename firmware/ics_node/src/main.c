@@ -14,6 +14,7 @@
 #include "features.h"
 #include "modbus_srv.h"
 #include "node.h"
+#include "sec.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
@@ -23,6 +24,7 @@ int main(void)
 
 	node_init();
 	features_init();
+	sec_init();
 
 	err = modbus_srv_init();
 	if (err) {

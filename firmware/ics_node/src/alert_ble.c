@@ -5,6 +5,9 @@
  *
  * Manufacturer data (company 0xFFFF = test/unassigned):
  *   'I' 'C'  status_lo  score_x100 (LE16)  rms_mg_x10 (LE16)  dominant_hz_x10 (LE16)
+ * When the node is paired the marker is 'I' 'S' and two fields follow:
+ *   counter (LE32, boot epoch << 16 | sequence)  tag (first 6 bytes of HMAC-SHA256
+ *   over everything from the marker to the counter)
  */
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/logging/log.h>
@@ -12,12 +15,16 @@
 
 #include "acq.h"
 #include "alert_ble.h"
+#include "sec.h"
 
 LOG_MODULE_REGISTER(alert, LOG_LEVEL_INF);
 
-static uint8_t mfg[11] = {0xFF, 0xFF, 'I', 'C'};
-static const struct bt_data ad[] = {
-	BT_DATA(BT_DATA_MANUFACTURER_DATA, mfg, sizeof(mfg)),
+#define MFG_PLAIN  11
+#define MFG_SIGNED 21
+
+static uint8_t mfg[MFG_SIGNED] = {0xFF, 0xFF, 'I', 'C'};
+static struct bt_data ad[] = {
+	BT_DATA(BT_DATA_MANUFACTURER_DATA, mfg, MFG_PLAIN),
 	BT_DATA(BT_DATA_NAME_COMPLETE, CONFIG_BT_DEVICE_NAME, sizeof(CONFIG_BT_DEVICE_NAME) - 1),
 };
 static bool ready;
@@ -55,10 +62,26 @@ void alert_update(bool alarm, float score, const struct features *ft)
 	sys_put_le16(sat_u16(ft->f[F_RMS] * 10.0f), &mfg[7]);
 	sys_put_le16(sat_u16(ft->f[F_DOMFREQ] * 10.0f), &mfg[9]);
 
+	/* Signed form leaves no room for the name, so it is dropped (31-byte limit). */
+	size_t ad_len = ARRAY_SIZE(ad);
+
+	mfg[3] = 'C';
+	ad[0].data_len = MFG_PLAIN;
+	if (alarm && sec_paired()) {
+		mfg[3] = 'S';
+		sys_put_le32(sec_next_counter(), &mfg[11]);
+		if (sec_mac(&mfg[2], 13, &mfg[15], 6) == 0) {
+			ad[0].data_len = MFG_SIGNED;
+			ad_len = 1;
+		} else {
+			mfg[3] = 'C';
+		}
+	}
+
 	if (alarm && !advertising) {
 		err = bt_le_adv_start(BT_LE_ADV_PARAM(BT_LE_ADV_OPT_USE_IDENTITY, BT_GAP_ADV_FAST_INT_MIN_2,
 						      BT_GAP_ADV_FAST_INT_MAX_2, NULL),
-				      ad, ARRAY_SIZE(ad), NULL, 0);
+				      ad, ad_len, NULL, 0);
 		if (err) {
 			LOG_ERR("advertising failed to start (%d)", err);
 			return;
@@ -66,7 +89,7 @@ void alert_update(bool alarm, float score, const struct features *ft)
 		advertising = true;
 		LOG_WRN("BLE alert: advertising started");
 	} else if (alarm) {
-		bt_le_adv_update_data(ad, ARRAY_SIZE(ad), NULL, 0);
+		bt_le_adv_update_data(ad, ad_len, NULL, 0);
 	} else if (advertising) {
 		bt_le_adv_stop();
 		advertising = false;

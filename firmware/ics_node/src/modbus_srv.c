@@ -6,6 +6,7 @@
 
 #include "modbus_srv.h"
 #include "node.h"
+#include "sec.h"
 
 LOG_MODULE_REGISTER(mbsrv, LOG_LEVEL_INF);
 
@@ -24,6 +25,9 @@ static int input_reg_rd(uint16_t addr, uint16_t *reg)
 {
 	int ret = 0;
 
+	if (addr >= SEC_IR_BASE) {
+		return sec_input_rd(addr, reg);
+	}
 	k_mutex_lock(&node.lock, K_FOREVER);
 	if (addr < IR_COUNT) {
 		*reg = node.ir[addr];
@@ -57,7 +61,7 @@ static int holding_reg_rd(uint16_t addr, uint16_t *reg)
 	return 0;
 }
 
-static int holding_reg_wr(uint16_t addr, uint16_t val)
+int node_apply_write(uint16_t addr, uint16_t val)
 {
 	static const struct {
 		uint16_t min, max;
@@ -67,7 +71,7 @@ static int holding_reg_wr(uint16_t addr, uint16_t val)
 		[HR_SEVERITY] = {0, 100},
 		[HR_RPM] = {300, 6000},
 		[HR_THRESHOLD] = {50, 10000},
-		[HR_COMMAND] = {0, CMD_CLEAR_LOG},
+		[HR_COMMAND] = {0, CMD_REBOOT},
 		[HR_LEARN_WINDOWS] = {5, 1000},
 		[HR_PERSISTENCE] = {1, 100},
 		[HR_SNAP_AXIS] = {0, 2},
@@ -89,6 +93,18 @@ static int holding_reg_wr(uint16_t addr, uint16_t val)
 	}
 	k_mutex_unlock(&node.lock);
 	return 0;
+}
+
+static int holding_reg_wr(uint16_t addr, uint16_t val)
+{
+	if (addr >= SEC_HR_NONCE) {
+		return sec_holding_wr(addr, val);
+	}
+	/* Once paired, only display-related registers accept unauthenticated writes. */
+	if (sec_paired() && addr != HR_SNAP_AXIS && addr != HR_SNAP_HOLD && addr != HR_LOG_INDEX) {
+		return -EACCES;
+	}
+	return node_apply_write(addr, val);
 }
 
 static struct modbus_user_callbacks callbacks = {

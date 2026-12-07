@@ -16,3 +16,4 @@ target_sources(app PRIVATE
 )
 target_sources_ifdef(CONFIG_BT app PRIVATE src/alert_ble.c)
 target_sources_ifdef(CONFIG_FCB app PRIVATE src/evlog.c)
+target_sources_ifdef(CONFIG_BUILD_WITH_TFM app PRIVATE src/sec.c)

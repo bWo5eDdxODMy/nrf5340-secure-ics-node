@@ -1,0 +1,2 @@
+/* Non-secure build (application runs on top of TF-M): same hardware setup. */
+#include "nrf5340dk_nrf5340_cpuapp.overlay"

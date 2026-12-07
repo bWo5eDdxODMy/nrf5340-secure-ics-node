@@ -11,10 +11,18 @@ usage: icsnode.py [--port DEV] COMMAND ...
   set NAME VALUE             write a holding register by name (see `registers`)
   learn [WINDOWS]            learn a new baseline and wait for it
   ack                        acknowledge (unlatch) the alarm
-  clear-baseline | clear-log
+  clear-baseline | clear-log | reboot
   snapshot [FILE.csv]        save the current waveform and spectrum
   log                        dump the event log kept in external flash
   registers                  list the register map
+  sec                        security status and device identity
+  pair                       verify the device identity and agree a shared key (once)
+  attest                     fetch a signed report and verify it
+  unpair                     authenticated: drop the shared key on the device
+
+On the secure (TF-M) build, pairing locks the control registers: after it, writes
+are sent with an HMAC tag and counter using the key in ~/.icsnode/device.json.
+`pair` and `attest` need the `cryptography` package (present in the Zephyr venv).
   read-input ADDR [COUNT] | read-holding ADDR [COUNT] | write ADDR VALUE
 
 The node is Modbus unit 1 at 115200 baud, 8N1, on the DK's second serial port.
@@ -24,6 +32,9 @@ import argparse
 import csv
 import fcntl
 import glob
+import hashlib
+import hmac
+import json
 import os
 import select
 import struct
@@ -46,7 +57,11 @@ IR_LOGREC, LOGREC_REGS = 600, 8
 FAULTS = ["none", "imbalance", "misalignment", "bearing", "looseness", "stuck"]
 STATUS_BITS = ["sensor_ok", "emulated", "baseline", "learning", "ALARM", "latched", "ble_adv", "log_ok"]
 EVENTS = {1: "boot", 2: "alarm on", 3: "alarm off", 4: "baseline learned", 5: "periodic"}
-CMD_LEARN, CMD_ACK, CMD_CLEAR_BASELINE, CMD_CLEAR_LOG = 1, 2, 3, 4
+CMD_LEARN, CMD_ACK, CMD_CLEAR_BASELINE, CMD_CLEAR_LOG, CMD_UNPAIR, CMD_REBOOT = 1, 2, 3, 4, 5, 6
+SEC_IR, SEC_HR_NONCE, SEC_HR_PEER, SEC_HR_WRITE = 700, 100, 110, 150
+OPEN_REGS = {8, 9, 10}  # axis, hold, log_index: display only, never locked
+KEYFILE = os.path.expanduser("~/.icsnode/device.json")
+KDF_INFO = b"ics-node mac v1"
 SIGNED = {"mean_x", "mean_y", "mean_z", "gyro_x", "gyro_y", "gyro_z", "mag_x", "mag_y", "mag_z", "temp"}
 
 
@@ -64,8 +79,9 @@ def crc16(data):
 
 
 class Rtu:
-    def __init__(self, port, baud=115200, timeout=1.0):
+    def __init__(self, port, baud=115200, timeout=3.0):
         self.timeout = timeout
+        self._key = False  # False = not looked up yet
         self.fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         attr = termios.tcgetattr(self.fd)
         attr[0] = attr[1] = attr[3] = 0
@@ -129,8 +145,163 @@ class Rtu:
     def read_holding(self, addr, count=1):
         return self.read(3, addr, count)
 
-    def write(self, addr, value):
+    def write_multi(self, addr, values):
+        body = struct.pack(f">{len(values)}H", *values)
+        self.request(struct.pack(">BHHB", 16, addr, len(values), len(body)) + body)
+
+    def plain_write(self, addr, value):
         self.request(struct.pack(">BHH", 6, addr, value))
+
+    def secure_write(self, addr, value, key):
+        st = self.read_input(SEC_IR + 96, 3)
+        ctr = (st[1] << 16 | st[2]) + 1
+        tag = hmac.new(key, b"W" + struct.pack(">HHI", addr, value, ctr), hashlib.sha256).digest()[:8]
+        self.write_multi(SEC_HR_WRITE, [addr, value, ctr >> 16, ctr & 0xFFFF, *struct.unpack(">4H", tag)])
+
+    def key(self):
+        """The shared key if the device is paired (None on an unpaired or non-secure device)."""
+        if self._key is False:
+            self._key = None
+            try:
+                paired = self.read_input(SEC_IR + 96, 1)[0] & 2
+            except ModbusError:
+                paired = 0
+            if paired:
+                saved = load_keyfile()
+                if not saved.get("mac_key"):
+                    raise ModbusError(f"device is paired but {KEYFILE} has no key for it")
+                self._key = bytes.fromhex(saved["mac_key"])
+        return self._key
+
+    def write(self, addr, value):
+        key = None if addr in OPEN_REGS else self.key()
+        if key:
+            self.secure_write(addr, value, key)
+        else:
+            self.plain_write(addr, value)
+
+
+def load_keyfile():
+    try:
+        with open(KEYFILE) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+
+def save_keyfile(data):
+    os.makedirs(os.path.dirname(KEYFILE), mode=0o700, exist_ok=True)
+    fd = os.open(KEYFILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=1)
+
+
+def regs_bytes(regs):
+    return struct.pack(f">{len(regs)}H", *regs)
+
+
+def bytes_regs(data):
+    return list(struct.unpack(f">{len(data) // 2}H", data))
+
+
+def fingerprint(pub):
+    return hashlib.sha256(pub).hexdigest()[:16]
+
+
+def crypto():
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec, utils
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    except ImportError:
+        sys.exit("this command needs the `cryptography` package: run it with "
+                 "~/Projects/zephyr-workspace/.venv/bin/python")
+    return ec, utils, hashes, HKDF, InvalidSignature
+
+
+def p256_public(raw):
+    ec = crypto()[0]
+    return ec.EllipticCurvePublicNumbers(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"),
+                                         ec.SECP256R1()).public_key()
+
+
+def verify(pub_raw, sig, message):
+    ec, utils, hashes, _, InvalidSignature = crypto()
+    der = utils.encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big"))
+    try:
+        p256_public(pub_raw).verify(der, message, ec.ECDSA(hashes.SHA256()))
+        return True
+    except InvalidSignature:
+        return False
+
+
+def device_identity(bus):
+    """Read the identity key and check it against the pinned one, if any."""
+    id_pub = regs_bytes(bus.read_input(SEC_IR, 32))
+    pinned = load_keyfile().get("id_pub")
+    if pinned and pinned != id_pub.hex():
+        sys.exit("IDENTITY MISMATCH: this is not the device that was paired "
+                 f"(expected {fingerprint(bytes.fromhex(pinned))}, got {fingerprint(id_pub)})")
+    return id_pub, bool(pinned)
+
+
+def cmd_sec(bus, _):
+    try:
+        st = bus.read_input(SEC_IR + 96, 4)
+    except ModbusError:
+        print("not a secure build (no TF-M security registers)")
+        return
+    id_pub, pinned = device_identity(bus)
+    print("secure build   yes (TF-M)")
+    print("identity       %s  (%s)" % (fingerprint(id_pub), "matches the pinned key" if pinned else "not pinned yet"))
+    print("paired         %s" % ("yes: control writes need authentication" if st[0] & 2 else "no: control writes are open"))
+    print("write counter  %d    boot epoch %d" % (st[1] << 16 | st[2], st[3]))
+
+
+def cmd_pair(bus, _):
+    ec, _, hashes, HKDF, _ = crypto()
+    id_pub, pinned = device_identity(bus)
+    ecdh_pub = regs_bytes(bus.read_input(SEC_IR + 32, 32))
+    sig = regs_bytes(bus.read_input(SEC_IR + 64, 32))
+    if not verify(id_pub, sig, ecdh_pub):
+        sys.exit("pairing key is not signed by the device identity; refusing")
+    mine = ec.generate_private_key(ec.SECP256R1())
+    shared = mine.exchange(ec.ECDH(), p256_public(ecdh_pub))
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=KDF_INFO).derive(shared)
+    nums = mine.public_key().public_numbers()
+    bus.write_multi(SEC_HR_PEER, bytes_regs(nums.x.to_bytes(32, "big") + nums.y.to_bytes(32, "big")))
+    save_keyfile({"id_pub": id_pub.hex(), "mac_key": key.hex()})
+    bus._key = key
+    bus.secure_write(HOLDING.index("axis"), bus.read_holding(HOLDING.index("axis"))[0], key)  # proves both sides agree
+    print("paired with device %s%s" % (fingerprint(id_pub), "" if pinned else "  (identity pinned on first use)"))
+    print(f"shared key saved to {KEYFILE}; control writes are now authenticated")
+
+
+def cmd_attest(bus, _):
+    id_pub, pinned = device_identity(bus)
+    nonce = os.urandom(16)
+    bus.write_multi(SEC_HR_NONCE, bytes_regs(nonce))
+    sig = regs_bytes(bus.read_input(SEC_IR + 100, 32))
+    vals = bus.read_input(SEC_IR + 132, len(INPUT))
+    if not verify(id_pub, sig, nonce + regs_bytes(vals)):
+        sys.exit("SIGNATURE INVALID: report is not from this device or was altered")
+    d = {name: (s16(v) if name in SIGNED else v) for name, v in zip(INPUT, vals)}
+    d["flags"] = [name for i, name in enumerate(STATUS_BITS) if d["status"] >> i & 1]
+    print("signature valid: fresh report signed by device %s%s" % (
+        fingerprint(id_pub), "" if pinned else "  (WARNING: identity not pinned; run `pair` first)"))
+    print(line(d))
+
+
+def cmd_unpair(bus, _):
+    key = bus.key()
+    if not key:
+        sys.exit("device is not paired")
+    bus.secure_write(HOLDING.index("command"), CMD_UNPAIR, key)
+    saved = load_keyfile()
+    saved.pop("mac_key", None)
+    save_keyfile(saved)
+    print("unpaired: control writes are open again (identity stays pinned)")
 
 
 def s16(v):
@@ -270,12 +441,14 @@ def main():
         "ack": lambda: bus.write(HOLDING.index("command"), CMD_ACK),
         "clear-baseline": lambda: bus.write(HOLDING.index("command"), CMD_CLEAR_BASELINE),
         "clear-log": lambda: bus.write(HOLDING.index("command"), CMD_CLEAR_LOG),
+        "reboot": lambda: bus.write(HOLDING.index("command"), CMD_REBOOT),
         "read-input": lambda: print(bus.read_input(int(a.args[0], 0), int(a.args[1], 0) if len(a.args) > 1 else 1)),
         "read-holding": lambda: print(bus.read_holding(int(a.args[0], 0), int(a.args[1], 0) if len(a.args) > 1 else 1)),
         "write": lambda: bus.write(int(a.args[0], 0), int(a.args[1], 0)),
     }
     table = {"status": cmd_status, "watch": cmd_watch, "set": cmd_set, "emu": cmd_emu,
-             "learn": cmd_learn, "snapshot": cmd_snapshot, "log": cmd_log}
+             "learn": cmd_learn, "snapshot": cmd_snapshot, "log": cmd_log,
+             "sec": cmd_sec, "pair": cmd_pair, "attest": cmd_attest, "unpair": cmd_unpair}
     try:
         if a.command in simple:
             simple[a.command]()
