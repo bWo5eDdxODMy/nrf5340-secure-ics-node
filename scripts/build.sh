@@ -8,12 +8,19 @@
 #   net     network-core BLE controller
 #   all     secure + net
 # NOTE: the secure build still signs its images with TF-M's public sample keys (see README).
+#
+# Set ZEPHYR_WORKSPACE to your west workspace, or run this from inside it; if a
+# .venv/ is present there it is activated automatically.
 set -e
 repo=${0:A:h:h}
-ws=${ZEPHYR_WORKSPACE:-$HOME/Projects/zephyr-workspace}
+ws=${ZEPHYR_WORKSPACE:-$(west topdir 2>/dev/null)}
+if [[ -z $ws ]]; then
+  echo "set ZEPHYR_WORKSPACE to your west workspace, or run from inside one" >&2
+  exit 1
+fi
 what=${1:-app}
 [[ $# -gt 0 ]] && shift
-source $ws/.venv/bin/activate
+[[ -f $ws/.venv/bin/activate ]] && source $ws/.venv/bin/activate
 cd $ws
 if [[ $what == secure || $what == all ]]; then
   west build -b nrf5340dk/nrf5340/cpuapp/ns -d $repo/build/ics_node_ns $repo/firmware/ics_node "$@"

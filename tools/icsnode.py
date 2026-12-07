@@ -269,8 +269,8 @@ def crypto():
         from cryptography.hazmat.primitives.asymmetric import ec, utils
         from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     except ImportError:
-        sys.exit("this command needs the `cryptography` package: run it with "
-                 "~/Projects/zephyr-workspace/.venv/bin/python")
+        sys.exit("this command needs the `cryptography` package: run it with a Python "
+                 "that has it (the Zephyr workspace venv does), or `pip install cryptography`")
     return ec, utils, hashes, HKDF, InvalidSignature
 
 

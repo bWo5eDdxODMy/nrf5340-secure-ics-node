@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 470" font-family="'Segoe UI',Helvetica,Arial,sans-serif">
+  <style>
+    .t{fill:#1a2332}.s{fill:#45546b}.w{fill:#ffffff}
+    text{dominant-baseline:middle}
+    .sm{font-size:11px;fill:#45546b}.lab{font-size:12px;fill:#1a2332;font-weight:700}
+    .cap{font-size:10.5px;fill:#6b7890}
+  </style>
+  <rect width="920" height="470" fill="#f4f6fa"/>
+  <text x="28" y="34" class="t" font-size="20" font-weight="700">The emulated process — a pump station</text>
+  <text x="28" y="56" class="cap" font-size="12.5">The RTU controls a tank that fills through an inlet valve and is emptied by a pump, enforcing the same safety interlocks a real one would.</text>
+
+  <!-- inlet -->
+  <path d="M70 150 H190" stroke="#2f6df0" stroke-width="6" fill="none"/>
+  <polygon points="150,140 170,150 150,160" fill="#2f6df0"/>
+  <text x="70" y="132" class="lab">inflow</text>
+  <rect x="112" y="135" width="30" height="30" rx="4" fill="#fff" stroke="#2f6df0" stroke-width="2"/>
+  <text x="127" y="150" class="t" font-size="13" text-anchor="middle" font-weight="700">▽</text>
+  <text x="127" y="184" class="cap" text-anchor="middle">inlet valve</text>
+
+  <!-- tank -->
+  <rect x="190" y="110" width="200" height="250" rx="8" fill="#ffffff" stroke="#45546b" stroke-width="2"/>
+  <rect x="192" y="235" width="196" height="123" rx="6" fill="#bfe0ff"/>
+  <line x1="190" y1="150" x2="390" y2="150" stroke="#e0533d" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="400" y="150" class="sm" fill="#e0533d">HH — inlet closes</text>
+  <line x1="190" y1="330" x2="390" y2="330" stroke="#e8a13a" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="400" y="330" class="sm" fill="#b9780f">LL — pump inhibited</text>
+  <text x="290" y="200" class="t" font-size="13" text-anchor="middle" font-weight="700">TANK</text>
+  <text x="290" y="222" class="sm" text-anchor="middle">level sensor → Modbus</text>
+
+  <!-- pump -->
+  <path d="M390 300 H470" stroke="#1f9d6b" stroke-width="6" fill="none"/>
+  <circle cx="500" cy="300" r="30" fill="#fff" stroke="#1f9d6b" stroke-width="2"/>
+  <polygon points="488,284 520,300 488,316" fill="#1f9d6b"/>
+  <text x="500" y="345" class="cap" text-anchor="middle">pump</text>
+  <path d="M530 300 H610" stroke="#1f9d6b" stroke-width="6" fill="none"/>
+  <text x="590" y="282" class="lab">discharge</text>
+  <text x="590" y="320" class="cap">pressure ∝ speed²</text>
+
+  <!-- interlocks panel -->
+  <rect x="660" y="96" width="232" height="150" rx="8" fill="#fdecea" stroke="#e0533d"/>
+  <text x="676" y="118" class="lab" fill="#b23320">Safety interlocks (trip the pump)</text>
+  <text x="676" y="142" class="cap">• vibration alarm from the detector</text>
+  <text x="676" y="162" class="cap">• low-low level → dry-run protection</text>
+  <text x="676" y="182" class="cap">• emergency stop (local button)</text>
+  <text x="676" y="202" class="cap">• high-high level → inlet closes</text>
+  <text x="676" y="226" class="cap" fill="#b23320">Override needs the panel key switch.</text>
+
+  <!-- control -->
+  <rect x="660" y="262" width="232" height="92" rx="8" fill="#eaf0fb" stroke="#2f6df0"/>
+  <text x="676" y="284" class="lab" fill="#1b4fd0">Automatic level control</text>
+  <text x="676" y="306" class="cap">pump starts at the high setpoint,</text>
+  <text x="676" y="324" class="cap">stops at the low setpoint (hysteresis).</text>
+  <text x="676" y="342" class="cap">Manual mode from panel or Modbus.</text>
+
+  <!-- incident note -->
+  <rect x="190" y="378" width="702" height="66" rx="8" fill="#fff6e6" stroke="#e8a13a"/>
+  <text x="206" y="400" class="lab" fill="#9c6a10">Cyber-physical consequence</text>
+  <text x="206" y="420" class="cap">Defeat the interlocks over the network and the tank overflows or the pump runs dry — latched as a permanent incident</text>
+  <text x="206" y="437" class="cap">in flash. The vibration detector and the process feed each other: a bad bearing trips the pump; a stopped pump is quiet.</text>
+</svg>

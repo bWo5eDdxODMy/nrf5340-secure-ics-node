@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 540" font-family="'Segoe UI',Helvetica,Arial,sans-serif">
+  <style>
+    .t{fill:#1a2332}.s{fill:#45546b}.w{fill:#ffffff}
+    text{dominant-baseline:middle}
+    .h{font-size:15px;font-weight:700}
+    .l{font-size:12.5px}.sm{font-size:11px;fill:#45546b}
+    .pin{font-size:10.5px;fill:#6b7890}
+  </style>
+  <rect width="920" height="540" fill="#f4f6fa"/>
+  <text x="28" y="34" class="t" font-size="20" font-weight="700">nrf5340-secure-ics-node — system architecture</text>
+  <text x="28" y="56" class="sm" font-size="12.5">One nRF5340 DK emulating a secure industrial RTU: two CPU cores, a hardware root of trust, and three ways in.</text>
+
+  <!-- nRF5340 chip boundary -->
+  <rect x="28" y="78" width="556" height="430" rx="12" fill="#eaf0fb" stroke="#2f6df0" stroke-width="1.5"/>
+  <text x="48" y="100" class="t h">nRF5340  (dual-core SoC)</text>
+
+  <!-- Application core / non-secure -->
+  <rect x="48" y="116" width="516" height="150" rx="9" fill="#ffffff" stroke="#c3cedd"/>
+  <text x="66" y="138" class="t h">Application core · non-secure world</text>
+  <rect x="66" y="150" width="150" height="104" rx="7" fill="#f4f6fa" stroke="#c3cedd"/>
+  <text x="141" y="170" class="t l" text-anchor="middle" font-weight="700">Vibration pipeline</text>
+  <text x="141" y="190" class="sm" text-anchor="middle">acquire → FFT features</text>
+  <text x="141" y="207" class="sm" text-anchor="middle">baseline + anomaly score</text>
+  <text x="141" y="224" class="sm" text-anchor="middle">real sensor / emulated</text>
+  <text x="141" y="241" class="sm" text-anchor="middle">machine with faults</text>
+  <rect x="226" y="150" width="150" height="104" rx="7" fill="#f4f6fa" stroke="#c3cedd"/>
+  <text x="301" y="170" class="t l" text-anchor="middle" font-weight="700">Process &amp; PLC logic</text>
+  <text x="301" y="190" class="sm" text-anchor="middle">pump-station model</text>
+  <text x="301" y="207" class="sm" text-anchor="middle">level control + interlocks</text>
+  <text x="301" y="224" class="sm" text-anchor="middle">coils / discrete inputs</text>
+  <text x="301" y="241" class="sm" text-anchor="middle">LEDs + buttons = panel</text>
+  <rect x="386" y="150" width="162" height="104" rx="7" fill="#f4f6fa" stroke="#c3cedd"/>
+  <text x="467" y="170" class="t l" text-anchor="middle" font-weight="700">Modbus RTU server</text>
+  <text x="467" y="190" class="sm" text-anchor="middle">input / holding regs</text>
+  <text x="467" y="207" class="sm" text-anchor="middle">coils + discrete inputs</text>
+  <text x="467" y="224" class="sm" text-anchor="middle">vendor diagnostic fn</text>
+  <text x="467" y="241" class="sm" text-anchor="middle">security monitor + log</text>
+
+  <!-- TF-M secure world -->
+  <rect x="48" y="276" width="516" height="104" rx="9" fill="#e7f5ee" stroke="#1f9d6b" stroke-width="1.5"/>
+  <text x="66" y="298" class="t h" fill="#157a51">Secure world · Arm TrustZone (TF-M)</text>
+  <text x="66" y="320" class="sm">Keys are generated here and never leave. Application code calls them through PSA Crypto.</text>
+  <rect x="66" y="330" width="150" height="38" rx="6" fill="#ffffff" stroke="#1f9d6b"/>
+  <text x="141" y="349" class="t sm" text-anchor="middle" font-weight="700">Identity key (ECDSA)</text>
+  <rect x="226" y="330" width="150" height="38" rx="6" fill="#ffffff" stroke="#1f9d6b"/>
+  <text x="301" y="349" class="t sm" text-anchor="middle" font-weight="700">Pairing (ECDH→HMAC)</text>
+  <rect x="386" y="330" width="162" height="38" rx="6" fill="#ffffff" stroke="#1f9d6b"/>
+  <text x="467" y="349" class="t sm" text-anchor="middle" font-weight="700">Counters · sealed storage</text>
+
+  <!-- Network core -->
+  <rect x="48" y="390" width="516" height="104" rx="9" fill="#ffffff" stroke="#c3cedd"/>
+  <text x="66" y="412" class="t h">Network core · 2.4 GHz radio</text>
+  <text x="66" y="434" class="sm">Zephyr open-source controller. Idle until an alarm, then a signed BLE alert beacon.</text>
+  <text x="66" y="454" class="sm">Also the hardware random source that seeds key generation.</text>
+  <rect x="386" y="424" width="162" height="52" rx="6" fill="#fdecea" stroke="#e0533d"/>
+  <text x="467" y="444" class="t sm" text-anchor="middle" font-weight="700">BLE alert beacon</text>
+  <text x="467" y="461" class="sm" text-anchor="middle">counter + HMAC tag</text>
+
+  <!-- MCUboot ribbon -->
+  <rect x="588" y="78" width="120" height="430" rx="10" fill="#fff6e6" stroke="#e8a13a" stroke-width="1.5"/>
+  <text x="648" y="104" class="t l" text-anchor="middle" font-weight="700" fill="#9c6a10">MCUboot</text>
+  <text x="648" y="300" class="s" text-anchor="middle" font-size="12" transform="rotate(-90 648 300)">verifies signed TF-M + app images at every boot</text>
+
+  <!-- External clients -->
+  <rect x="724" y="116" width="168" height="112" rx="9" fill="#ffffff" stroke="#c3cedd"/>
+  <text x="808" y="138" class="t l" text-anchor="middle" font-weight="700">Operator / SCADA</text>
+  <text x="808" y="162" class="sm" text-anchor="middle">icsnode.py or any</text>
+  <text x="808" y="179" class="sm" text-anchor="middle">Modbus master</text>
+  <text x="808" y="196" class="sm" text-anchor="middle">pair · attest</text>
+  <text x="808" y="213" class="sm" text-anchor="middle">authenticated writes</text>
+
+  <rect x="724" y="256" width="168" height="96" rx="9" fill="#ffffff" stroke="#c3cedd"/>
+  <text x="808" y="278" class="t l" text-anchor="middle" font-weight="700">BLE listener</text>
+  <text x="808" y="301" class="sm" text-anchor="middle">verifies alert beacons</text>
+  <text x="808" y="318" class="sm" text-anchor="middle">authentic / forged /</text>
+  <text x="808" y="335" class="sm" text-anchor="middle">replayed</text>
+
+  <rect x="724" y="380" width="168" height="114" rx="9" fill="#ffffff" stroke="#c3cedd"/>
+  <text x="808" y="402" class="t l" text-anchor="middle" font-weight="700">Forensics</text>
+  <text x="808" y="425" class="sm" text-anchor="middle">signed log digest</text>
+  <text x="808" y="442" class="sm" text-anchor="middle">gap + tamper check</text>
+  <text x="808" y="459" class="sm" text-anchor="middle">security-event trail</text>
+
+  <!-- links -->
+  <g stroke="#45546b" stroke-width="1.6" fill="none">
+    <path d="M708 172 H724"/>
+    <path d="M708 300 H724"/>
+    <path d="M708 437 H724"/>
+  </g>
+  <!-- interface labels on the chip edge -->
+  <g>
+    <rect x="548" y="196" width="40" height="18" rx="4" fill="#2f6df0"/>
+    <text x="568" y="206" class="w" font-size="10" text-anchor="middle" font-weight="700">UART</text>
+    <rect x="548" y="216" width="40" height="18" rx="4" fill="#2f6df0"/>
+    <text x="568" y="225" class="w" font-size="10" text-anchor="middle" font-weight="700">USB</text>
+    <rect x="548" y="432" width="40" height="18" rx="4" fill="#e0533d"/>
+    <text x="568" y="441" class="w" font-size="10" text-anchor="middle" font-weight="700">BLE</text>
+  </g>
+</svg>
