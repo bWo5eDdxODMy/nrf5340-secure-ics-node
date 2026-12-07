@@ -2,7 +2,7 @@
 
 A hardware OT/ICS security platform built on a single Nordic **nRF5340 DK** with
 an ST sensor shield. It emulates a secure industrial **RTU** driving a
-cyber-physical process — a pump station — with PLC-style I/O, Modbus RTU, Arm
+cyber-physical process (a pump station), with PLC-style I/O, Modbus RTU, Arm
 TrustZone isolation, a signed boot chain, authenticated control, signed
 telemetry and alerts, a tamper-evident log, and host-side forensics.
 
@@ -16,20 +16,20 @@ time. Everything uses open-source tooling.
 
 The platform is a realistic industrial field device you can attack and defend on
 the bench. On the application core it runs a condition-monitoring and control
-stack; the secure world (TF-M) holds the keys; the network core is the radio.
+stack, the secure world (TF-M) holds the keys, and the network core is the radio.
 
-- **Cyber-physical process** — a pump keeps a tank between two levels, with
-  safety interlocks (high-high, low-low/dry-run, vibration trip, emergency stop)
-  and latched incidents (overflow, pump damage). Defeating the interlocks over
-  the network has physical consequences.
-- **Condition monitoring** — vibration is sampled from the shield's IMU (or a
-  synthetic machine with injectable faults), reduced to FFT features, and scored
-  against a learned baseline. A bad bearing trips the pump; the alert goes out
+- **Cyber-physical process.** A pump keeps a tank between two levels, with safety
+  interlocks (high-high, low-low/dry-run, vibration trip, emergency stop) and
+  latched incidents (overflow, pump damage). Defeating the interlocks over the
+  network has physical consequences.
+- **Condition monitoring.** Vibration is sampled from the shield's IMU, or from a
+  synthetic machine with injectable faults, reduced to FFT features, and scored
+  against a learned baseline. A bad bearing trips the pump, and the alert goes out
   over BLE.
-- **PLC-style I/O** — the DK's LEDs and buttons are the local panel; the process
-  is exposed as Modbus coils and discrete inputs alongside the analogue
+- **PLC-style I/O.** The DK's LEDs and buttons are the local panel, and the
+  process is exposed as Modbus coils and discrete inputs alongside the analogue
   registers.
-- **Security by construction** — TrustZone-isolated keys, a signed boot chain,
+- **Security by construction.** TrustZone-isolated keys, a signed boot chain,
   authenticated and replay-protected writes, signed attestation, authenticated
   BLE beacons, and a log that can prove it has not been edited.
 
@@ -37,21 +37,21 @@ stack; the secure world (TF-M) holds the keys; the network core is the radio.
 
 ### Hardware
 
-- **nRF5340 DK** — dual-core (application + network) Arm Cortex-M33 SoC with
-  onboard J-Link. Two USB serial ports (console and Modbus); a native USB port
-  carries a second Modbus interface.
-- **ST X-NUCLEO-IKS02A1** shield on the Arduino headers — ISM330DHCX accel+gyro
+- **nRF5340 DK**: dual-core (application plus network) Arm Cortex-M33 SoC with
+  onboard J-Link. Two USB serial ports (console and Modbus), and a native USB
+  port that carries a second Modbus interface.
+- **ST X-NUCLEO-IKS02A1** shield on the Arduino headers: ISM330DHCX accel+gyro
   (I2C `0x6b`, the vibration source), IIS2DLPC accel (`0x19`), IIS2MDC
   magnetometer (`0x1e`), and a MEMS microphone. I2C on P1.02/P1.03.
 
-No extra wiring is required: a USB cable to each port and the shield seated on
+No extra wiring is required: a USB cable to each port, and the shield seated on
 the headers.
 
 ## The process
 
 ![The emulated pump station](docs/process-pid.svg)
 
-The pump station runs as its own supervised task (fed by a watchdog). It is
+The pump station runs as its own supervised task, fed by a watchdog. It is
 controlled locally from the panel, or remotely over Modbus, and enforces its
 interlocks regardless of where a command comes from. The vibration detector and
 the process are coupled: a fault raises an alarm that trips the pump, and a
@@ -95,16 +95,16 @@ them.
 | Threat | Defence |
 |---|---|
 | Tampered firmware | MCUboot verifies the signed TF-M and application images at boot |
-| Fake device or altered readings | `attest` — the device signs a fresh report (your nonce + live values + log digest) with its identity key (ECDSA P-256) |
+| Fake device or altered readings | `attest`: the device signs a fresh report (your nonce, the live values, and the log digest) with its identity key (ECDSA P-256) |
 | Anyone on the bus changing settings | after `pair`, control writes need an HMAC-SHA256 tag and a rising counter; others are refused and logged |
-| Replayed commands or alerts | monotonic per-write counter in sealed storage; per-boot epoch in BLE alerts |
+| Replayed commands or alerts | a monotonic per-write counter in sealed storage, and a per-boot epoch in BLE alerts |
 | Spoofed BLE alerts | paired alerts carry a counter and a truncated HMAC tag, checked by the listener |
-| Hijacking the pairing | the pairing key is signed by the identity key; re-pairing needs an authenticated `unpair` first |
-| Edited or truncated logs | records are sequence-numbered; a signed digest covers the whole log |
+| Hijacking the pairing | the pairing key is signed by the identity key, and re-pairing needs an authenticated `unpair` first |
+| Edited or truncated logs | records are sequence-numbered, and a signed digest covers the whole log |
 
 Keys are drawn from the network core's hardware random generator and imported
 into TF-M. (TF-M's own entropy seed is a fixed constant in this open-source
-build, so its generator is not used for key material; firmware from before this
+build, so its generator is not used for key material. Firmware from before this
 change retires those predictable keys on first boot.)
 
 ```sh
@@ -116,37 +116,39 @@ $PY tools/icsnode.py attest     # signed, verified report
 $PY tools/icsnode.py forensics  # dump the log and verify it against the signed digest
 ```
 
-The operator's shared key and the pinned device identity live under
-`~/.icsnode/` (one file per device identity, mode 600). **Back that up.** If it
-is lost the control registers stay locked; recovery is a full chip erase
-(`scripts/flash.sh unlock`), which also wipes the device's keys, then first-time
-setup and a new `pair`.
+The operator's shared key and the pinned device identity live under `~/.icsnode/`
+(one file per device identity, mode 600). **Back that up.** If it is lost the
+control registers stay locked, and recovery is a full chip erase
+(`scripts/flash.sh unlock`), which also wipes the device's keys, followed by
+first-time setup and a new `pair`.
 
 **Scope and known gaps.** This demonstrates a secure-IoT design on real
-hardware; it is not a certified product.
+hardware. It is not a certified product.
 
 - Boot images are signed with TF-M's public sample keys, so the boot chain is
   verified but not yet rooted in a private key. Using our own keys needs TF-M's
   provisioning flow (the key hash is fused on first boot) and a chip erase.
 - The debug port is left open for bench work; a fielded device would lock it.
-- Modbus is authenticated where it matters but not encrypted; readings are
+- Modbus is authenticated where it matters but not encrypted, so readings are
   public on the wire.
 - First pairing is trust-on-first-use over the wired link.
-- TF-M isolation level 1; no PSA attestation token or firmware-update path yet.
+- TF-M isolation level 1, with no PSA attestation token or firmware-update path
+  yet.
 
 ## Operating it from a host
 
 `tools/icsnode.py` is a dependency-free Modbus RTU client (the signed-crypto
-commands above need `cryptography`). Any standard master — pymodbus, OpenPLC,
-mbpoll, a real PLC — speaks the same register map. It auto-detects the port; add
-`--usb` to use the DK's native USB port instead of the J-Link serial port.
+commands above need `cryptography`). Any standard master such as pymodbus,
+OpenPLC, mbpoll or a real PLC speaks the same register map. It auto-detects the
+port; add `--usb` to use the DK's native USB port instead of the J-Link serial
+port.
 
 ```sh
 tools/icsnode.py status                         # full process + health + security summary
 tools/icsnode.py proc 30                        # live pump-station view
 tools/icsnode.py pump on                        # operate coils (pump, inlet, auto, override, reset-trip)
 tools/icsnode.py set sp_start 80                # change a setpoint
-tools/icsnode.py emu bearing 60                 # inject a fault -> alarm -> pump trip -> BLE beacon
+tools/icsnode.py emu bearing 60                 # inject a fault, raising an alarm, pump trip and BLE beacon
 tools/icsnode.py watch 10                        # one line per analysis window
 tools/icsnode.py snapshot vib.csv               # waveform + spectrum
 tools/icsnode.py log                            # the event log in external flash
@@ -171,53 +173,53 @@ core runs Zephyr's open-source BLE controller (`samples/bluetooth/hci_ipc` with
 | Anomaly detection | `src/detect.c` | per-feature z-scores against a learned baseline; alarm after N windows |
 | Process & PLC I/O | `src/proc.c` | pump-station model, coils, discrete inputs, LEDs/buttons, interlocks, watchdog |
 | Modbus RTU server | `src/modbus_srv.c` | registers, coils, discrete inputs, a vendor diagnostic function |
-| Security monitor | `src/secmon.c` | counts and logs security events; drives an intrusion output |
+| Security monitor | `src/secmon.c` | counts and logs security events, and drives an intrusion output |
 | BLE alert | `src/alert_ble.c` | radio silent until an alarm, then a signed beacon |
-| Event log | `src/evlog.c` | sequence-numbered records + baseline in QSPI flash, with a signed digest |
+| Event log | `src/evlog.c` | sequence-numbered records plus baseline in QSPI flash, with a signed digest |
 | Security | `src/sec.c` | TF-M-held keys: identity, pairing, authenticated writes, signed reports |
 | Training mode | `src/ctf.c` | selectable weaknesses and per-device flags (training build only) |
 
 ## Bring-up and diagnostic scripts
 
-Standalone tools that need no firmware on the target, used to bring the boards up
-and still useful for debugging.
+Standalone tools that need no firmware on the target. They were used to bring the
+boards up and are still useful for debugging.
 
-- `scripts/swd_status.sh` — read-only health check over SWD (flash state,
+- `scripts/swd_status.sh`: read-only health check over SWD (flash state,
   protection, faults, reset reason, network-core state, UART setup).
-- `scripts/swd_i2c.py scan|read|write|dump` — drives the nRF5340's I2C master
-  from the host through the debugger, no firmware required. It halts the core;
+- `scripts/swd_i2c.py scan|read|write|dump`: drives the nRF5340's I2C master from
+  the host through the debugger, no firmware required. It halts the core, so
   reset afterwards.
-- `scripts/iks02a1_read.py [SAMPLES]` — live accel/gyro/mag/temperature the same
+- `scripts/iks02a1_read.py [SAMPLES]`: live accel/gyro/mag/temperature the same
   way.
-- `scripts/uart_sniff.py BAUD SECONDS [SEND]` — listens on every USB serial port
-  at any baud rate, including 1 Mbaud. Stock Python. `scripts/uart_sniff.sh`
-  does the same for standard rates with no Python.
+- `scripts/uart_sniff.py BAUD SECONDS [SEND]`: listens on every USB serial port
+  at any baud rate, including 1 Mbaud. Stock Python. `scripts/uart_sniff.sh` does
+  the same for standard rates with no Python.
 
 ## Toolchain (all open source)
 
-- **Zephyr** workspace managed with **west**, trimmed to the modules this
-  project needs (cmsis, hal_nordic, hal_st, mbedtls, tf-psa-crypto,
-  tf-psa-crypto-drivers, trusted-firmware-m, mcuboot, zcbor, open-amp, libmetal,
-  segger). Set `ZEPHYR_WORKSPACE` to its path (the build scripts honour it).
+- **Zephyr** workspace managed with **west**, trimmed to the modules this project
+  needs (cmsis, hal_nordic, hal_st, mbedtls, tf-psa-crypto, tf-psa-crypto-drivers,
+  trusted-firmware-m, mcuboot, zcbor, open-amp, libmetal, segger). Set
+  `ZEPHYR_WORKSPACE` to its path, which the build scripts honour.
 - **Zephyr SDK** Arm toolchain.
 - **probe-rs** for flashing and debug through the onboard J-Link.
-- Host tools are plain Python; the crypto commands use the `cryptography`
+- Host tools are plain Python. The crypto commands use the `cryptography`
   package, installed in the workspace's `.venv`.
 
 ## Engineering notes
 
-Lessons from bring-up and working against TF-M, kept because they cost time to
-find:
+A few lessons from bring-up and from working against TF-M, kept because they cost
+time to find:
 
 - An FTDI cable's RTS output had been wired onto P0.20, the console TX pin, which
   silenced the console. Keep FTDI outputs off nRF output pins.
 - probe-rs reports the network core as "locked" whenever the application core is
-  not powering it; that alone does not mean it is protected.
-- Under TF-M, `probe-rs reset` has no effect and `scripts/swd_status.sh` stalls
-  the firmware (it reads secure peripherals). Use `tools/icsnode.py reboot`.
-- The J-Link USB link drops occasionally mid-transfer; `flash.sh` retries.
+  not powering it. That alone does not mean it is protected.
+- Under TF-M, `probe-rs reset` has no effect, and `scripts/swd_status.sh` stalls
+  the firmware because it reads secure peripherals. Use `tools/icsnode.py reboot`.
+- The J-Link USB link drops occasionally mid-transfer, so `flash.sh` retries.
 - probe-rs's GDB server writes memory byte by byte, which peripheral registers
-  reject; `scripts/swd_i2c.py` works around it with a small routine in RAM.
+  reject. `scripts/swd_i2c.py` works around it with a small routine in RAM.
 - TF-M's default entropy seed is a build-time constant, so its random generator
   produces identical "random" keys on every device. Key material is taken from
   the radio core's hardware RNG instead.
