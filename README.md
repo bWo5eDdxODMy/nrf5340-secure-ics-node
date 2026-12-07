@@ -10,7 +10,7 @@ The same codebase builds two ways: a **hardened** build for operation, and an
 isolated **training/CTF** build whose weaknesses an organiser switches on at run
 time. Everything uses open-source tooling.
 
-![System architecture](docs/architecture.svg)
+![System architecture](docs/system-architecture.svg)
 
 ## What it is
 
@@ -33,7 +33,7 @@ stack; the secure world (TF-M) holds the keys; the network core is the radio.
   authenticated and replay-protected writes, signed attestation, authenticated
   BLE beacons, and a log that can prove it has not been edited.
 
-![The hardware](docs/boards.svg)
+![The hardware](docs/hardware-io-map.svg)
 
 ### Hardware
 
@@ -49,7 +49,7 @@ the headers.
 
 ## The process
 
-![The emulated pump station](docs/process.svg)
+![The emulated pump station](docs/process-pid.svg)
 
 The pump station runs as its own supervised task (fed by a watchdog). It is
 controlled locally from the panel, or remotely over Modbus, and enforces its
@@ -67,7 +67,7 @@ stopped pump produces no vibration to judge.
 
 ## Two builds, one codebase
 
-![Hardened and training builds](docs/builds.svg)
+![Hardened and training builds](docs/build-control-matrix.svg)
 
 ```sh
 scripts/build.sh all        # hardened: TF-M application + network-core radio
