@@ -1,0 +1,122 @@
+/* Modbus RTU server exposing the node's process image (unit 1, 115200 8N1). */
+#include <zephyr/device.h>
+#include <zephyr/drivers/uart.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/modbus/modbus.h>
+
+#include "modbus_srv.h"
+#include "node.h"
+
+LOG_MODULE_REGISTER(mbsrv, LOG_LEVEL_INF);
+
+#define MODBUS_NODE DT_COMPAT_GET_ANY_STATUS_OKAY(zephyr_modbus_serial)
+
+__weak int evlog_read_regs(uint16_t index, uint16_t *regs)
+{
+	return -ENOTSUP;
+}
+
+static int input_reg_rd(uint16_t addr, uint16_t *reg)
+{
+	int ret = 0;
+
+	k_mutex_lock(&node.lock, K_FOREVER);
+	if (addr < IR_COUNT) {
+		*reg = node.ir[addr];
+	} else if (addr >= IR_WAVEFORM && addr < IR_WAVEFORM + WINDOW_LEN) {
+		*reg = (uint16_t)node.waveform[addr - IR_WAVEFORM];
+	} else if (addr >= IR_SPECTRUM && addr < IR_SPECTRUM + NUM_BINS) {
+		*reg = node.spectrum[addr - IR_SPECTRUM];
+	} else if (addr >= IR_LOGREC && addr < IR_LOGREC + LOGREC_REGS) {
+		static uint16_t rec[LOGREC_REGS];
+		static int rec_ret;
+
+		if (addr == IR_LOGREC) {
+			/* a block read starts here: fetch the record once */
+			rec_ret = evlog_read_regs(node.hr[HR_LOG_INDEX], rec);
+		}
+		ret = rec_ret;
+		*reg = rec[addr - IR_LOGREC];
+	} else {
+		ret = -ENOTSUP;
+	}
+	k_mutex_unlock(&node.lock);
+	return ret;
+}
+
+static int holding_reg_rd(uint16_t addr, uint16_t *reg)
+{
+	if (addr >= HR_COUNT) {
+		return -ENOTSUP;
+	}
+	*reg = node_hr(addr);
+	return 0;
+}
+
+static int holding_reg_wr(uint16_t addr, uint16_t val)
+{
+	static const struct {
+		uint16_t min, max;
+	} limit[HR_COUNT] = {
+		[HR_MODE] = {0, 1},
+		[HR_FAULT] = {0, FAULT_COUNT - 1},
+		[HR_SEVERITY] = {0, 100},
+		[HR_RPM] = {300, 6000},
+		[HR_THRESHOLD] = {50, 10000},
+		[HR_COMMAND] = {0, CMD_CLEAR_LOG},
+		[HR_LEARN_WINDOWS] = {5, 1000},
+		[HR_PERSISTENCE] = {1, 100},
+		[HR_SNAP_AXIS] = {0, 2},
+		[HR_SNAP_HOLD] = {0, 1},
+		[HR_LOG_INDEX] = {0, UINT16_MAX},
+	};
+
+	if (addr >= HR_COUNT) {
+		return -ENOTSUP;
+	}
+	if (val < limit[addr].min || val > limit[addr].max) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&node.lock, K_FOREVER);
+	if (addr == HR_COMMAND) {
+		node.pending_cmd = val;
+	} else {
+		node.hr[addr] = val;
+	}
+	k_mutex_unlock(&node.lock);
+	return 0;
+}
+
+static struct modbus_user_callbacks callbacks = {
+	.input_reg_rd = input_reg_rd,
+	.holding_reg_rd = holding_reg_rd,
+	.holding_reg_wr = holding_reg_wr,
+};
+
+static const struct modbus_iface_param param = {
+	.mode = MODBUS_MODE_RTU,
+	.server = {
+		.user_cb = &callbacks,
+		.unit_id = 1,
+	},
+	.serial = {
+		.baud = 115200,
+		.parity = UART_CFG_PARITY_NONE,
+		/* The spec asks for 2 stop bits without parity, but the DK's USB serial
+		 * bridge only sends 1, as do most PC adapters by default.
+		 */
+		.stop_bits = UART_CFG_STOP_BITS_1,
+	},
+};
+
+int modbus_srv_init(void)
+{
+	const char name[] = {DEVICE_DT_NAME(MODBUS_NODE)};
+	int iface = modbus_iface_get_by_name(name);
+
+	if (iface < 0) {
+		LOG_ERR("no Modbus interface");
+		return iface;
+	}
+	return modbus_init_server(iface, param);
+}

@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.20.0)
+
+set(SHIELD x_nucleo_iks02a1)
+
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(ics_node)
+
+target_sources(app PRIVATE
+  src/main.c
+  src/node.c
+  src/acq.c
+  src/emu.c
+  src/features.c
+  src/detect.c
+  src/modbus_srv.c
+)
