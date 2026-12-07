@@ -10,7 +10,7 @@ The same codebase builds two ways: a **hardened** build for operation, and an
 isolated **training/CTF** build whose weaknesses an organiser switches on at run
 time. Everything uses open-source tooling.
 
-![System architecture](docs/system-architecture.svg)
+![The nRF5340 DK and the I/O the ICS node uses](docs/nrf5340-io-map.png)
 
 ## What it is
 
@@ -32,8 +32,6 @@ stack, the secure world (TF-M) holds the keys, and the network core is the radio
 - **Security by construction.** TrustZone-isolated keys, a signed boot chain,
   authenticated and replay-protected writes, signed attestation, authenticated
   BLE beacons, and a log that can prove it has not been edited.
-
-![The hardware](docs/hardware-io-map.svg)
 
 ### Hardware
 
