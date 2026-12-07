@@ -221,3 +221,12 @@ time to find:
 - TF-M's default entropy seed is a build-time constant, so its random generator
   produces identical "random" keys on every device. Key material is taken from
   the radio core's hardware RNG instead.
+
+## License
+
+Licensed under the Apache License, Version 2.0; see [`LICENSE`](LICENSE). The
+training build exists for authorised, isolated security research and competition
+only.
+
+The board photo in the I/O map is Nordic Semiconductor's, annotated here; the
+nRF5340 DK and X-NUCLEO-IKS02A1 names are trademarks of their respective owners.
