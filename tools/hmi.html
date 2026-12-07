@@ -389,6 +389,61 @@ function drawScene(now) {
     g.beginPath(); g.ellipse(410, 548, 190 * V.puddle + 30, 12 * V.puddle + 3, 0, 0, 7); g.fill();
   }
 
+  // ---- RTU-01: the nRF5340 DK itself, in its cabinet, wired to everything it reads and drives ----
+  {
+    const R = {x: 36, y: 336, w: 168, h: 192};
+    // field wiring (drawn first so the pipes and the tank sit on top of it)
+    g.strokeStyle = ok ? "rgba(53,200,255,.5)" : "rgba(132,147,165,.35)"; g.lineWidth = 1.5; g.setLineDash([4, 5]); g.lineDashOffset = -t * 14;
+    trace(g, [[112, R.y], [112, 57], [157, 57]]); g.stroke();                 // to the inlet valve actuator
+    trace(g, [[R.x + R.w, 390], [286, 390]]); g.stroke();                     // from the level transmitter
+    trace(g, [[R.x + R.w, 518], [827, 518], [827, 506]]); g.stroke();         // pump drive and vibration sensor
+    g.setLineDash([]);
+    g.fillStyle = "#0a1118"; g.strokeStyle = C.cyan; g.lineWidth = 1.5; g.fillRect(282, 384, 10, 12); g.strokeRect(282, 384, 10, 12);
+    // cabinet
+    g.fillStyle = "#26323f"; g.fillRect(R.x + 12, R.y + R.h - 2, 14, 4); g.fillRect(R.x + R.w - 26, R.y + R.h - 2, 14, 4);
+    const gc = g.createLinearGradient(R.x, 0, R.x + R.w, 0); gc.addColorStop(0, "#1d2a37"); gc.addColorStop(.5, "#263544"); gc.addColorStop(1, "#18222d");
+    g.fillStyle = gc; g.strokeStyle = "#5d6f83"; g.lineWidth = 3; g.beginPath(); g.roundRect(R.x, R.y, R.w, R.h, 8); g.fill(); g.stroke();
+    g.strokeStyle = "#04070a"; g.lineWidth = 1.5; g.beginPath(); g.roundRect(R.x - 3, R.y - 3, R.w + 6, R.h + 6, 10); g.stroke();
+    g.textAlign = "left"; g.textBaseline = "alphabetic";
+    g.font = "800 15px " + MONO; g.fillStyle = "#e8f1fa"; g.fillText("RTU-01", R.x + 12, R.y + 24);
+    g.font = "600 9px " + MONO; g.fillStyle = C.dim; g.fillText("CONTROLLER", R.x + 82, R.y + 23);
+    // the board
+    const B = {x: R.x + 12, y: R.y + 36, w: R.w - 24, h: 108};
+    g.fillStyle = "#0c3b3a"; g.strokeStyle = "#1f8f86"; g.lineWidth = 1.5; g.beginPath(); g.roundRect(B.x, B.y, B.w, B.h, 5); g.fill(); g.stroke();
+    g.fillStyle = "#10151b"; g.fillRect(B.x + 10, B.y + 10, 30, 30); g.strokeStyle = "#48607a"; g.lineWidth = 1; g.strokeRect(B.x + 10, B.y + 10, 30, 30);
+    g.font = "800 13px " + MONO; g.fillStyle = "#e8f1fa"; g.fillText("nRF5340 DK", B.x + 48, B.y + 23);
+    g.font = "600 8.5px " + MONO; g.fillStyle = "#7fd8cf"; g.fillText("the real board", B.x + 48, B.y + 36);
+    const warn = di.tripped || di.vib_alarm || di.overflow || di.pump_damage;
+    const leds = [[di.pump_running, C.green], [di.inlet_open, C.green],
+                  [di.intrusion ? Math.floor(t * 10) % 2 === 0 : warn && Math.floor(t * 3.3) % 2 === 0, C.red],
+                  [ok && Math.floor(t) % 2 === 0, C.green]];
+    const btn = [now - flash.b1 < 600, di.estop, now - flash.b3 < 600, di.key_switch];
+    g.font = "600 7.5px " + MONO; g.textAlign = "center";
+    for (let i = 0; i < 4; i++) {
+      // as on the DK: a 2 x 2 block of LEDs on the left, a 2 x 2 block of buttons on the right
+      const col = i % 2, rowY = B.y + 56 + Math.floor(i / 2) * 27, lx = B.x + 20 + col * 30, bx = B.x + 92 + col * 32;
+      g.fillStyle = leds[i][0] ? leds[i][1] : "#12202a"; if (leds[i][0]) { g.shadowColor = leds[i][1]; g.shadowBlur = 10; }
+      g.fillRect(lx - 6, rowY - 4, 12, 7); g.shadowBlur = 0;
+      g.fillStyle = "#8fb8b4"; g.fillText("LED" + (i + 1), lx, rowY + 13);
+      g.fillStyle = btn[i] ? (i === 1 ? C.red : C.amber) : "#1c2530"; g.strokeStyle = "#8493a5"; g.lineWidth = 1;
+      g.beginPath(); g.arc(bx, rowY, btn[i] ? 5 : 6, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = "#8fb8b4"; g.fillText("BTN" + (i + 1), bx, rowY + 16);
+    }
+    g.font = "600 8.5px " + MONO; g.fillStyle = C.dim; g.fillText("TF-M · MODBUS RTU ⇄ HMI", R.x + R.w / 2, R.y + R.h - 26);
+    g.fillText("this screen reads it over USB", R.x + R.w / 2, R.y + R.h - 13);
+    // BLE antenna: radiates only while the board is advertising
+    const ax = R.x + R.w - 22;
+    g.strokeStyle = "#8493a5"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(ax, R.y); g.lineTo(ax, R.y - 26); g.stroke();
+    g.fillStyle = "#8493a5"; g.beginPath(); g.arc(ax, R.y - 28, 3.5, 0, 7); g.fill();
+    const adv = ok && (S.flags || []).includes("ble_adv");
+    if (adv) { g.strokeStyle = C.cyan; g.lineWidth = 1.5;
+      for (let i = 1; i <= 3; i++) { g.globalAlpha = .5 + .5 * Math.sin(t * 6 - i * 1.2);
+        g.beginPath(); g.arc(ax, R.y - 28, 4 + i * 6, -Math.PI * .35, Math.PI * .35); g.stroke();
+        g.beginPath(); g.arc(ax, R.y - 28, 4 + i * 6, Math.PI * .65, Math.PI * 1.35); g.stroke(); }
+      g.globalAlpha = 1; }
+    g.font = "600 8.5px " + MONO; g.textAlign = "right"; g.fillStyle = adv ? C.cyan : C.dim; g.fillText(adv ? "BLE ALERT" : "BLE", ax - 30, R.y - 10);
+  }
+
   // tank legs
   g.fillStyle = "#26323f"; g.fillRect(TANK.x + 14, TANK.y + TANK.h, 14, 60); g.fillRect(TANK.x + TANK.w - 28, TANK.y + TANK.h, 14, 60);
 

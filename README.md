@@ -12,7 +12,17 @@ time. Everything uses open-source tooling.
 
 ![The nRF5340 DK and the I/O the ICS node uses](docs/nrf5340-io-map.png)
 
-![The operator screen, live from the board](docs/hmi.jpg)
+![The operator screen, live from the board: a bearing fault trips the pump, then it is reset](docs/hmi-demo.gif)
+
+See it run with one command (stock Python, no board needed):
+
+```sh
+python3 tools/hmi.py
+```
+
+It opens the operator screen above in your browser. With the board plugged in it
+shows the live device; without one it runs a built-in simulation of the same
+process.
 
 ## What it is
 
@@ -159,15 +169,19 @@ tools/icsnode.py registers                      # the Modbus map (regs, coils, d
 ### Operator screen
 
 `tools/hmi.py` serves a SCADA-style view of the pump station on localhost: the
-tank, valve, pump, pressure and vibration animate from live Modbus data, the
-board's LEDs and buttons are mirrored on screen, and trips, incidents and
-security events show as they happen.
+tank, valve, pump, pressure and vibration animate from live Modbus data, and
+trips, incidents and security events show as they happen. The board itself is
+drawn as the RTU-01 cabinet, wired to the valve, level transmitter and pump it
+controls, with its four LEDs and buttons mirrored live and its antenna radiating
+while it sends BLE alerts.
 
 ```sh
-tools/hmi.py             # view-only, then open http://127.0.0.1:8040/
-tools/hmi.py --control   # adds operator controls (authenticated on a paired device)
-tools/hmi.py --demo      # no board: a built-in simulation of the same process
+python3 tools/hmi.py             # live board if one is attached, otherwise the simulation
+python3 tools/hmi.py --control   # adds operator controls (authenticated on a paired device)
+python3 tools/hmi.py --demo      # force the built-in simulation
 ```
+
+The page opens at http://127.0.0.1:8040/ (`--no-browser` to skip that).
 
 It is stock Python, listens on 127.0.0.1 only, and holds the serial port while
 it runs, so stop it before using `icsnode.py` on the same port.

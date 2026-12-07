@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """SCADA-style operator screen for the ics_node pump station, served on localhost.
 
-usage: hmi.py [--port DEV | --usb | --demo] [--http 8040] [--control]
+usage: hmi.py [--port DEV | --usb | --demo] [--http 8040] [--control] [--no-browser]
 
-Polls the board over Modbus RTU and serves an animated process view at
-http://127.0.0.1:8040/. Stock Python, no dependencies (it reuses icsnode.py).
+Polls the board over Modbus RTU, serves an animated process view at
+http://127.0.0.1:8040/ and opens it in the browser. Stock Python, no
+dependencies (it reuses icsnode.py). With no board attached it falls back to
+the built-in simulation, so `python3 tools/hmi.py` always shows something.
 
-  --demo     no board needed: run a built-in simulation of the same process
+  --demo     run the built-in simulation of the same process even if a board
+             is attached
   --control  also show operator controls (pump, inlet, mode, reset, faults).
              On a paired device these writes are authenticated with the key
              `icsnode.py pair` saved. Without this flag the screen is view-only.
@@ -23,6 +26,7 @@ import secrets
 import sys
 import threading
 import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -336,19 +340,25 @@ def main():
     ap.add_argument("--demo", action="store_true", help="simulate the process; no board needed")
     ap.add_argument("--http", type=int, default=8040, help="HTTP port on 127.0.0.1 (default 8040)")
     ap.add_argument("--control", action="store_true", help="show operator controls")
+    ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser")
     a = ap.parse_args()
 
     if a.demo:
         source = Demo()
     else:
         port = a.port or find_port(a.usb)
-        if not port:
-            sys.exit("no serial port found; pass --port, or try --demo")
-        source = Board(port)
+        if port:
+            source = Board(port)
+        else:
+            print("no board found: running the built-in simulation (pass --port to choose a serial port)")
+            a.demo = True
+            source = Demo()
     hub = Hub(source, a.demo, a.control or a.demo)
     server = ThreadingHTTPServer(("127.0.0.1", a.http), make_handler(hub, secrets.token_hex(16)))
     print(f"HMI on http://127.0.0.1:{a.http}/  ({'simulation' if a.demo else source.port}, "
           f"{'controls on' if hub.control else 'view-only'})  Ctrl-C to stop")
+    if not a.no_browser:
+        threading.Timer(0.5, webbrowser.open, [f"http://127.0.0.1:{a.http}/"]).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
