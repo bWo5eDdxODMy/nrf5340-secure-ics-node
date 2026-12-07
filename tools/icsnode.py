@@ -180,6 +180,13 @@ class Rtu:
         """The device's identity public key, or None when it has no security registers."""
         if self._id is False:
             try:
+                st = self.read_input(SEC_IR + 96, 1)[0]
+            except ModbusError:
+                st = None
+            if st is not None and st & 0x8000:
+                sys.exit(f"secure build, but its security setup failed at boot (PSA error -{st & 0xFF}); "
+                         "see the device console")
+            try:
                 self._id = regs_bytes(self.read_input(SEC_IR, 32))
             except ModbusError:
                 self._id = None

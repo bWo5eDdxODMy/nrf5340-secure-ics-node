@@ -34,6 +34,7 @@ static const uint8_t kdf_info[] = "ics-node mac v1";
 
 static K_MUTEX_DEFINE(lock);
 static bool ready, paired;
+static int16_t init_err;
 static uint8_t id_pub[64], ecdh_pub[64], ecdh_sig[64];
 static uint8_t nonce[16], peer[64], report_sig[64];
 static uint16_t report_vals[IR_COUNT];
@@ -123,6 +124,7 @@ void sec_init(void)
 {
 	/* Keys made by earlier firmware from TF-M's predictable generator. */
 	static const psa_key_id_t retired[] = {0x1001, 0x1002, 0x1003, 0x2001, 0x2002, 0x2003, 0x2010};
+	static const psa_storage_uid_t retired_uid[] = {0x1001, 0x1002, 0x2001, 0x2002};
 	size_t len;
 	psa_status_t st = psa_crypto_init();
 
@@ -131,6 +133,9 @@ void sec_init(void)
 			psa_destroy_key(retired[i]);
 			LOG_WRN("destroyed weak key 0x%x", (unsigned int)retired[i]);
 		}
+	}
+	for (int i = 0; i < ARRAY_SIZE(retired_uid); i++) {
+		psa_its_remove(retired_uid[i]);
 	}
 
 	if (st == PSA_SUCCESS) {
@@ -146,6 +151,7 @@ void sec_init(void)
 	}
 	if (st != PSA_SUCCESS) {
 		LOG_ERR("security setup failed (PSA %d)", (int)st);
+		init_err = (int16_t)st;
 		return;
 	}
 
@@ -313,6 +319,11 @@ int sec_input_rd(uint16_t addr, uint16_t *reg)
 	int rc = 0;
 
 	if (!ready) {
+		/* Status stays readable so a failed setup can be told from a non-secure build. */
+		if (a == 96) {
+			*reg = BIT(15) | (uint8_t)(-init_err);
+			return 0;
+		}
 		return -ENOTSUP;
 	}
 	k_mutex_lock(&lock, K_FOREVER);
