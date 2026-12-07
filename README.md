@@ -168,10 +168,13 @@ tools/icsnode.py registers                      # the Modbus map (regs, coils, d
 
 ### Operator screen
 
-`tools/hmi.py` serves a SCADA-style view of the pump station on localhost: the
-tank, valve, pump, pressure and vibration animate from live Modbus data, and
-trips, incidents and security events show as they happen. The board itself is
-drawn as the RTU-01 cabinet, wired to the valve, level transmitter and pump it
+`tools/hmi.py` is an operator HMI that makes attacks visible: tamper with the
+device over Modbus or BLE and watch the interlocks, trips and security events
+play out on an animated process view. Operator commands are authenticated on a
+paired device, and the server only listens on 127.0.0.1.
+
+The tank, valve, pump, pressure and vibration animate from live Modbus data. The
+board itself is drawn as the RTU-01 cabinet, wired to the valve, level transmitter and pump it
 controls, with its four LEDs and buttons mirrored live and its antenna radiating
 while it sends BLE alerts.
 
@@ -183,8 +186,7 @@ python3 tools/hmi.py --demo      # force the built-in simulation
 
 The page opens at http://127.0.0.1:8040/ (`--no-browser` to skip that).
 
-It is stock Python, listens on 127.0.0.1 only, and holds the serial port while
-it runs, so stop it before using `icsnode.py` on the same port.
+It is stock Python and holds the serial port while it runs, so stop it before using `icsnode.py` on the same port.
 
 `tools/ble_alert_listen.py` receives and decodes the alert beacons, flagging each
 as authentic, forged or replayed (needs `bleak`).
