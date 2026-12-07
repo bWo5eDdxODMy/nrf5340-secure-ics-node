@@ -28,7 +28,7 @@ the bench to players.
 
 ```sh
 # organiser
-tools/icsnode.py set ctf_mask 0x1FF     # enable everything
+tools/icsnode.py set ctf_mask 0x1DF     # enable everything
 tools/icsnode.py set ctf_mask 0x08      # or just the diagnostic over-read
 tools/icsnode.py sec                    # shows "TRAINING BUILD, weaknesses 0x..."
 ```
@@ -45,7 +45,6 @@ flag registers are zero until then.
 | 0x004 | maintenance | maintenance login by 4-digit PIN with no lock-out | brute-force the PIN |
 | 0x008 | diagnostic | the vendor diagnostic read checks its range against the wrong size | over-read to leak adjacent memory |
 | 0x010 | bypass | interlock override does not need the panel key switch | force an overflow or dry-run remotely |
-| 0x020 | ble-open | the BLE interface works without pairing | reach the device over the air |
 | 0x040 | beacon | alerts are broadcast unsigned | forge or spoof an alert |
 | 0x080 | log-wipe | the event log can be cleared without authentication | destroy the forensic trail |
 | 0x100 | rf | a status beacon is broadcast in the clear continuously | recover process state passively by RF |

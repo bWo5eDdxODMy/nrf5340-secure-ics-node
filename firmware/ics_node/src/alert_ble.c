@@ -15,6 +15,7 @@
 
 #include "acq.h"
 #include "alert_ble.h"
+#include "ctf.h"
 #include "sec.h"
 
 LOG_MODULE_REGISTER(alert, LOG_LEVEL_INF);
@@ -61,7 +62,10 @@ void alert_update(bool alarm, float score, const struct features *ft)
 
 	mfg[3] = 'C';
 	ad[0].data_len = MFG_PLAIN;
-	if (alarm && sec_paired()) {
+	/* Paired devices sign alert beacons; the training VULN_BEACON weakness leaves them
+	 * in the clear so they can be forged or spoofed over the air.
+	 */
+	if (alarm && sec_paired() && !ctf_vuln(VULN_BEACON)) {
 		mfg[3] = 'S';
 		sys_put_le32(sec_next_counter(), &mfg[11]);
 		if (sec_mac(&mfg[2], 13, &mfg[15], 6) == 0) {
@@ -72,7 +76,13 @@ void alert_update(bool alarm, float score, const struct features *ft)
 		}
 	}
 
-	if (alarm && !advertising) {
+	/* Normally the radio is silent until an alarm. The training VULN_RF weakness keeps a
+	 * cleartext telemetry beacon on the air at all times, so process state leaks to any
+	 * nearby SDR (e.g. a bladeRF watching 2.4 GHz) without a connection.
+	 */
+	bool want_adv = alarm || ctf_vuln(VULN_RF);
+
+	if (want_adv && !advertising) {
 		err = bt_le_adv_start(BT_LE_ADV_PARAM(BT_LE_ADV_OPT_USE_IDENTITY, BT_GAP_ADV_FAST_INT_MIN_2,
 						      BT_GAP_ADV_FAST_INT_MAX_2, NULL),
 				      ad, ad_len, NULL, 0);
@@ -81,13 +91,13 @@ void alert_update(bool alarm, float score, const struct features *ft)
 			return;
 		}
 		advertising = true;
-		LOG_WRN("BLE alert: advertising started");
-	} else if (alarm) {
+		LOG_WRN("BLE: advertising started (%s)", alarm ? "alarm" : "continuous telemetry");
+	} else if (want_adv) {
 		bt_le_adv_update_data(ad, ad_len, NULL, 0);
 	} else if (advertising) {
 		bt_le_adv_stop();
 		advertising = false;
-		LOG_INF("BLE alert: advertising stopped");
+		LOG_INF("BLE: advertising stopped");
 	}
 	node_set_status(ST_BLE_ADV, advertising);
 }

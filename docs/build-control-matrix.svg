@@ -55,9 +55,9 @@
     </g>
     <g>
       <text x="30" y="408">Spoofed / open radio</text>
-      <text x="40" y="424" class="n">forge an alert, reach BLE unpaired, sniff RF</text>
+      <text x="40" y="424" class="n">forge an alert · passively recover state by RF</text>
       <text x="478" y="416" class="m" fill="#157a51">✓ signed + paired</text>
-      <text x="714" y="416" class="m" fill="#b23320">✗ clear beacon, open BLE</text>
+      <text x="714" y="416" class="m" fill="#b23320">✗ unsigned + clear beacon</text>
     </g>
     <g>
       <text x="30" y="462">Log tampering</text>
