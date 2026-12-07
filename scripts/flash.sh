@@ -16,11 +16,11 @@ case $what in
     probe-rs download --chip nRF5340_xxAA_APPONLY --protocol swd --binary-format hex $app
     probe-rs reset --chip nRF5340_xxAA_APPONLY --protocol swd ;;
   net)
-    probe-rs download --chip nRF5340_xxAA --protocol swd --core 1 --binary-format hex $net
+    probe-rs download --chip nRF5340_xxAA --protocol swd --binary-format hex $net
     probe-rs reset --chip nRF5340_xxAA --protocol swd ;;
   all)
-    probe-rs download --chip nRF5340_xxAA --protocol swd --core 1 --binary-format hex $net
-    probe-rs download --chip nRF5340_xxAA --protocol swd --core 0 --binary-format hex $app
+    probe-rs download --chip nRF5340_xxAA --protocol swd --binary-format hex $net
+    probe-rs download --chip nRF5340_xxAA --protocol swd --binary-format hex $app
     probe-rs reset --chip nRF5340_xxAA --protocol swd ;;
   unlock)
     probe-rs erase --chip nRF5340_xxAA --protocol swd --allow-erase-all ;;

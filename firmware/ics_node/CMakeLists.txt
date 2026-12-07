@@ -14,3 +14,4 @@ target_sources(app PRIVATE
   src/detect.c
   src/modbus_srv.c
 )
+target_sources_ifdef(CONFIG_BT app PRIVATE src/alert_ble.c)

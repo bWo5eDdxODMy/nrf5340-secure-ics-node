@@ -9,6 +9,7 @@
 #include <zephyr/logging/log.h>
 
 #include "acq.h"
+#include "alert_ble.h"
 #include "features.h"
 #include "modbus_srv.h"
 #include "node.h"
@@ -27,6 +28,10 @@ int main(void)
 		LOG_ERR("Modbus server failed to start (%d)", err);
 	} else {
 		LOG_INF("Modbus RTU server: unit 1, 115200 8N1");
+	}
+
+	if (IS_ENABLED(CONFIG_BT)) {
+		alert_ble_init();
 	}
 
 	acq_start();
