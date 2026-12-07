@@ -28,6 +28,7 @@ vibration condition-monitoring node of the kind found on motors and pumps:
 | Modbus RTU server | `src/modbus_srv.c` | unit 1, 115200 8N1; live values, waveform, spectrum, log, and control registers |
 | BLE alert | `src/alert_ble.c` | radio silent until an alarm, then a beacon carrying score and vibration figures |
 | Event log | `src/evlog.c` | events and the baseline in the external QSPI flash; survives reboots |
+| USB | overlay + `prj.conf` | the same Modbus server on the chip's own USB port ("nRF USB" socket); `icsnode.py --usb` |
 | Security | `src/sec.c` | TF-M-held keys: device identity, signed reports, pairing, authenticated writes and alerts |
 
 The network core runs Zephyr's open-source BLE controller

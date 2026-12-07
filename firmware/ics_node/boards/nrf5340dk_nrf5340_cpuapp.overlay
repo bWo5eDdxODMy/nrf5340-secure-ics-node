@@ -37,9 +37,21 @@
 	pinctrl-1 = <&uart2_sleep>;
 	pinctrl-names = "default", "sleep";
 
-	modbus0 {
+	modbus_uart: modbus0 {
 		compatible = "zephyr,modbus-serial";
 		status = "okay";
+	};
+};
+
+/* The same Modbus server on the chip's own USB port ("nRF USB" socket). */
+&zephyr_udc0 {
+	cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+
+		modbus_usb: modbus1 {
+			compatible = "zephyr,modbus-serial";
+			status = "okay";
+		};
 	};
 };
 

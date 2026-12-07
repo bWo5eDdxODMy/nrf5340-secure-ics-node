@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Modbus RTU client for the ics_node firmware. Stock Python, no dependencies.
 
-usage: icsnode.py [--port DEV] COMMAND ...
+usage: icsnode.py [--port DEV | --usb] COMMAND ...
 
   status                     one-shot summary of the process image
   watch [SECONDS]            print a line per analysis window
@@ -417,6 +417,7 @@ def cmd_log(bus, _):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port")
+    ap.add_argument("--usb", action="store_true", help="use the board's own USB port instead of the debug-probe serial port")
     ap.add_argument("command")
     ap.add_argument("args", nargs="*")
     a = ap.parse_args()
@@ -432,7 +433,11 @@ def main():
             print(f"  {i:4d}  {n}")
         return
 
-    port = a.port or next(iter(sorted(glob.glob("/dev/cu.usbmodem*1"))), None)
+    # J-Link serial ports are named after its 12-digit serial number; the node's own USB port is not.
+    ports = sorted(glob.glob("/dev/cu.usbmodem*"))
+    jlink = [p for p in ports if len(p.rsplit("usbmodem", 1)[1]) >= 12]
+    wanted = [p for p in ports if p not in jlink] if a.usb else [p for p in jlink if p.endswith("1")]
+    port = a.port or next(iter(wanted), None)
     if not port:
         sys.exit("no serial port found; pass --port")
     bus = Rtu(port)

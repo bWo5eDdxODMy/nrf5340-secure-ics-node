@@ -10,8 +10,6 @@
 
 LOG_MODULE_REGISTER(mbsrv, LOG_LEVEL_INF);
 
-#define MODBUS_NODE DT_COMPAT_GET_ANY_STATUS_OKAY(zephyr_modbus_serial)
-
 int evlog_read_regs(uint16_t index, uint16_t *regs);
 
 #if !defined(CONFIG_FCB)
@@ -131,12 +129,25 @@ static const struct modbus_iface_param param = {
 
 int modbus_srv_init(void)
 {
-	const char name[] = {DEVICE_DT_NAME(MODBUS_NODE)};
-	int iface = modbus_iface_get_by_name(name);
+	/* The wired port must work; the USB port is a second way in. */
+	static const char *const names[] = {
+		DEVICE_DT_NAME(DT_NODELABEL(modbus_uart)),
+#if DT_NODE_HAS_STATUS_OKAY(DT_NODELABEL(modbus_usb))
+		DEVICE_DT_NAME(DT_NODELABEL(modbus_usb)),
+#endif
+	};
+	int first = 0;
 
-	if (iface < 0) {
-		LOG_ERR("no Modbus interface");
-		return iface;
+	for (int i = 0; i < ARRAY_SIZE(names); i++) {
+		int iface = modbus_iface_get_by_name(names[i]);
+		int ret = iface < 0 ? iface : modbus_init_server(iface, param);
+
+		if (ret != 0) {
+			LOG_ERR("Modbus on %s: %d", names[i], ret);
+			if (i == 0) {
+				first = ret;
+			}
+		}
 	}
-	return modbus_init_server(iface, param);
+	return first;
 }
