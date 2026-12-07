@@ -11,10 +11,14 @@ LOG_MODULE_REGISTER(mbsrv, LOG_LEVEL_INF);
 
 #define MODBUS_NODE DT_COMPAT_GET_ANY_STATUS_OKAY(zephyr_modbus_serial)
 
-__weak int evlog_read_regs(uint16_t index, uint16_t *regs)
+int evlog_read_regs(uint16_t index, uint16_t *regs);
+
+#if !defined(CONFIG_FCB)
+int evlog_read_regs(uint16_t index, uint16_t *regs)
 {
 	return -ENOTSUP;
 }
+#endif
 
 static int input_reg_rd(uint16_t addr, uint16_t *reg)
 {

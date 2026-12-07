@@ -150,7 +150,7 @@ static void acq_loop(void *a, void *b, void *c)
 
 		switch (node_take_command()) {
 		case CMD_LEARN:
-			detect_start_learning(node_hr(HR_LEARN_WINDOWS));
+			detect_start_learning(node_hr(HR_LEARN_WINDOWS), emulated);
 			LOG_INF("learning baseline over %u windows", node_hr(HR_LEARN_WINDOWS));
 			break;
 		case CMD_ACK_ALARM:

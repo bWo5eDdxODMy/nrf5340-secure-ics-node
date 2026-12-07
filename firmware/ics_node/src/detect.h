@@ -6,11 +6,12 @@
 
 struct detect_baseline {
 	uint16_t windows;             /* 0 = no baseline */
+	uint16_t emulated;            /* 1 = learned on the emulated machine */
 	float mean[NUM_FEATURES];
 	float std[NUM_FEATURES];
 };
 
-void detect_start_learning(uint16_t windows);
+void detect_start_learning(uint16_t windows, bool emulated);
 void detect_clear(void);
 bool detect_learning(void);
 const struct detect_baseline *detect_baseline(void);

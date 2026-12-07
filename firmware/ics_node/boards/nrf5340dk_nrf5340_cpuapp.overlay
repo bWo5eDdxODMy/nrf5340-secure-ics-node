@@ -46,3 +46,17 @@
 &arduino_i2c {
 	clock-frequency = <I2C_BITRATE_FAST>;
 };
+
+/* 256 KB of the 8 MB external flash for the event log. */
+&mx25r64 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		evlog_partition: partition@0 {
+			label = "evlog";
+			reg = <0x00000000 0x00040000>;
+		};
+	};
+};

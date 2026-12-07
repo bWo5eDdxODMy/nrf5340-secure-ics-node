@@ -10,6 +10,7 @@
 
 #include "acq.h"
 #include "alert_ble.h"
+#include "evlog.h"
 #include "features.h"
 #include "modbus_srv.h"
 #include "node.h"
@@ -32,6 +33,10 @@ int main(void)
 
 	if (IS_ENABLED(CONFIG_BT)) {
 		alert_ble_init();
+	}
+
+	if (IS_ENABLED(CONFIG_FCB)) {
+		evlog_init();
 	}
 
 	acq_start();

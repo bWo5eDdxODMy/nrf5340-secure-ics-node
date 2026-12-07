@@ -5,6 +5,7 @@
 static struct detect_baseline base;
 static uint16_t learn_target;
 static uint16_t learn_n;
+static bool learn_emulated;
 static float acc_mean[NUM_FEATURES];
 static float acc_m2[NUM_FEATURES];
 
@@ -12,8 +13,9 @@ static float acc_m2[NUM_FEATURES];
 static const float floor_abs[NUM_FEATURES] = {0.5f, 1.5f, 0.15f, 1.0f, 0.3f, 0.3f, 0.3f, 0.3f};
 #define FLOOR_REL 0.05f
 
-void detect_start_learning(uint16_t windows)
+void detect_start_learning(uint16_t windows, bool emulated)
 {
+	learn_emulated = emulated;
 	learn_target = CLAMP(windows, 5, 1000);
 	learn_n = 0;
 	memset(acc_mean, 0, sizeof(acc_mean));
@@ -62,6 +64,7 @@ float detect_update(const float *f, bool *learned)
 				base.std[i] = MAX(sd, MAX(floor_abs[i], FLOOR_REL * fabsf(acc_mean[i])));
 			}
 			base.windows = learn_n;
+			base.emulated = learn_emulated;
 			learn_target = 0;
 			*learned = true;
 		}

@@ -15,3 +15,4 @@ target_sources(app PRIVATE
   src/modbus_srv.c
 )
 target_sources_ifdef(CONFIG_BT app PRIVATE src/alert_ble.c)
+target_sources_ifdef(CONFIG_FCB app PRIVATE src/evlog.c)
