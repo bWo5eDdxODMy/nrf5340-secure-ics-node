@@ -149,6 +149,24 @@ class I2C:
                     (TWIM + FREQUENCY, 0x01980000),  # 100 kHz
                     (TWIM + ENABLE, 6)])
 
+    def recover(self):
+        """Free a bus left stuck mid-transfer: clock SCL until SDA is released, then send STOP."""
+        g = self.g
+        (sp, sn), (cp, cn) = self.pins
+        scl_lo, scl_hi = (GPIO[cp] + 0x00C, 1 << cn), (GPIO[cp] + 0x008, 1 << cn)
+        sda_lo, sda_hi = (GPIO[sp] + 0x00C, 1 << sn), (GPIO[sp] + 0x008, 1 << sn)
+        # TWIM off; both pins become open-drain GPIO outputs, released high
+        g.poke([(TWIM + ENABLE, 0), scl_hi, sda_hi,
+                (GPIO[cp] + 0x200 + 4 * cn, 0x0000060D), (GPIO[sp] + 0x200 + 4 * sn, 0x0000060D)])
+        for _ in range(18):
+            g.poke([scl_lo])
+            g.poke([scl_hi])
+        for step in (scl_lo, sda_lo, scl_hi, sda_hi):  # STOP condition
+            g.poke([step])
+        g.poke([(GPIO[cp] + 0x200 + 4 * cn, 0x0000060C), (GPIO[sp] + 0x200 + 4 * sn, 0x0000060C),
+                (TWIM + ENABLE, 6)])
+        return self.lines_idle_high()
+
     def lines_idle_high(self):
         return all(self.g.r32(GPIO[port] + 0x010) >> pin & 1 for port, pin in self.pins)
 
@@ -205,7 +223,10 @@ def session(sda="P1.02", scl="P1.03"):
         bus = I2C(g, parse_pin(sda), parse_pin(scl))
         try:
             if not bus.lines_idle_high():
-                print("warning: SDA/SCL are not both high at idle (no pull-ups, or a line is held low)")
+                if bus.recover():
+                    print("note: the bus was stuck mid-transfer and has been recovered")
+                else:
+                    print("warning: SDA/SCL are not both high at idle (no pull-ups, or a line is held low)")
             yield bus
         finally:
             bus.close()
